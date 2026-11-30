@@ -1,27 +1,22 @@
 import React from "react"
+import { Plus, Tag, Wallet, X } from "lucide-react"
+import { CatalogItemTypeSelector } from "@/components/shared/CatalogItemTypeSelector"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
 import {
   Dialog,
   DialogContent,
-  DialogHeader,
-  DialogTitle,
   DialogDescription,
   DialogFooter,
+  DialogHeader,
+  DialogTitle,
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
-import { Button } from "@/components/ui/button"
 import { Select } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
-import { Badge } from "@/components/ui/badge"
-import { CatalogItemTypeSelector } from "@/components/shared/CatalogItemTypeSelector"
+import type { ServiceItem } from "@/types/service"
+import { SERVICE_CATEGORIES } from "@/types/service"
 import { useServiceForm } from "../hooks/useServiceForm"
-import { useServicesStore } from "@/stores/servicesStore"
-import type { ServiceCategory, ServiceUnit } from "@/types/service"
-import {
-  MEASUREMENT_UNIT_OPTIONS,
-  SERVICE_CATEGORIES,
-  SERVICE_UNIT_LABELS,
-} from "@/types/service"
-import { Plus, X, Tag, Wallet } from "lucide-react"
 
 const SUGGESTED_TAGS = [
   "Material Nobre",
@@ -32,18 +27,29 @@ const SUGGESTED_TAGS = [
   "Grandes Formatos",
 ]
 
-export function ServiceFormModal() {
-  const isFormOpen = useServicesStore((state) => state.isFormOpen)
+interface ServiceFormModalProps {
+  open: boolean
+  editingService: ServiceItem | null
+  onClose: () => void
+}
+
+export function ServiceFormModal({
+  open,
+  editingService,
+  onClose,
+}: ServiceFormModalProps) {
   const {
     isEditing,
+    isSubmitting,
+    units,
     itemType,
     setItemType,
     name,
     setName,
     category,
     setCategory,
-    unit,
-    setUnit,
+    unitId,
+    setUnitId,
     basePrice,
     setBasePrice,
     complexityTags,
@@ -55,8 +61,9 @@ export function ServiceFormModal() {
     addTag,
     removeTag,
     handleSubmit,
-    closeFormModal,
-  } = useServiceForm()
+  } = useServiceForm({ open, editingService, onClose })
+
+  const selectedUnit = units.find((u) => u.id === unitId)
 
   const handleKeyDownTag = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Enter") {
@@ -66,19 +73,19 @@ export function ServiceFormModal() {
   }
 
   return (
-    <Dialog open={isFormOpen} onOpenChange={closeFormModal}>
+    <Dialog open={open} onOpenChange={(next) => (!next ? onClose() : undefined)}>
       <DialogContent
-        onClose={closeFormModal}
+        onClose={onClose}
         className="max-w-2xl p-0 flex flex-col max-h-[calc(100dvh-2rem)] sm:max-h-[90dvh] overflow-hidden"
       >
         <DialogHeader className="px-5 pt-5 pb-4 sm:px-7 sm:pt-6 border-b border-slate-100 shrink-0 mb-0">
           <DialogTitle>
-            {isEditing ? "Editar Item do Catálogo" : "Novo Serviço ou Item Avulso"}
+            {isEditing ? "Editar Item do Catálogo" : "Novo Item do Catálogo"}
           </DialogTitle>
           <DialogDescription>
             {isEditing
-              ? "Atualize o preço, a unidade de cobrança e as observações deste item no seu catálogo."
-              : "Cadastre um serviço, material ou diária no seu catálogo pessoal para usar em orçamentos e medições."}
+              ? "Atualize preço base, unidade de cobrança e especificações técnicas."
+              : "Cadastre um serviço, material ou diária no catálogo unificado do workspace."}
           </DialogDescription>
         </DialogHeader>
 
@@ -86,23 +93,27 @@ export function ServiceFormModal() {
           onSubmit={handleSubmit}
           className="flex flex-col flex-1 min-h-0 overflow-hidden"
         >
-          {/* Corpo com scroll interno exclusivo */}
           <div className="flex-1 min-h-0 overflow-y-auto px-5 py-5 sm:px-7 sm:py-6 space-y-6">
-            {/* Seção 1: Tipo do Item */}
+            {errors.form && (
+              <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+                {errors.form}
+              </div>
+            )}
+
             <CatalogItemTypeSelector
               label="1. Qual é o tipo deste item?"
               value={itemType}
               onChange={setItemType}
             />
 
-            {/* Seção 2: Identificação (Nome + Categoria) */}
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-4">
               <div className="sm:col-span-8 space-y-1.5">
                 <label
                   htmlFor="service-name"
                   className="text-xs font-semibold text-slate-700 block"
                 >
-                  Nome do Serviço ou Material <span className="text-rose-500">*</span>
+                  Nome do Serviço ou Material{" "}
+                  <span className="text-rose-500">*</span>
                 </label>
                 <Input
                   id="service-name"
@@ -110,10 +121,11 @@ export function ServiceFormModal() {
                     itemType === "material"
                       ? "Ex: Argamassa AC3 Branca 20kg"
                       : itemType === "subcontract"
-                      ? "Ex: Diária de Ajudante / Auxiliar"
-                      : "Ex: Assentamento de Mármore Travertino"
+                        ? "Ex: Diária de Ajudante / Auxiliar"
+                        : "Ex: Assentamento de Mármore Travertino"
                   }
                   value={name}
+                  disabled={isSubmitting}
                   onChange={(e) => setName(e.target.value)}
                   className={
                     errors.name
@@ -138,8 +150,12 @@ export function ServiceFormModal() {
                 <Select
                   id="service-category"
                   value={category}
-                  onChange={(e) => setCategory(e.target.value as ServiceCategory)}
+                  disabled={isSubmitting}
+                  onChange={(e) => setCategory(e.target.value)}
                 >
+                  {!SERVICE_CATEGORIES.includes(category as never) && (
+                    <option value={category}>{category}</option>
+                  )}
                   {SERVICE_CATEGORIES.map((cat) => (
                     <option key={cat} value={cat}>
                       {cat}
@@ -149,12 +165,11 @@ export function ServiceFormModal() {
               </div>
             </div>
 
-            {/* Seção 3: Como você cobra por este item? */}
             <div className="rounded-xl border border-slate-200/90 bg-slate-50/70 p-4 sm:p-5 space-y-3.5">
               <div className="flex items-center gap-2">
                 <Wallet className="h-4 w-4 text-amber-600 shrink-0" />
                 <span className="text-xs font-bold text-slate-800">
-                  2. Como você cobra por este item?
+                  2. Unidade e Preço Base
                 </span>
               </div>
 
@@ -168,15 +183,21 @@ export function ServiceFormModal() {
                   </label>
                   <Select
                     id="service-unit"
-                    value={unit}
-                    onChange={(e) => setUnit(e.target.value as ServiceUnit)}
+                    value={unitId}
+                    disabled={isSubmitting}
+                    onChange={(e) => setUnitId(e.target.value)}
                   >
-                    {MEASUREMENT_UNIT_OPTIONS.map((opt) => (
-                      <option key={opt.key} value={opt.key}>
-                        {opt.label}
+                    {units.map((u) => (
+                      <option key={u.id} value={u.id}>
+                        {u.name} ({u.symbol})
                       </option>
                     ))}
                   </Select>
+                  {errors.unitId && (
+                    <p className="text-[11px] text-rose-500 font-medium">
+                      {errors.unitId}
+                    </p>
+                  )}
                 </div>
 
                 <div className="space-y-1.5">
@@ -184,7 +205,7 @@ export function ServiceFormModal() {
                     htmlFor="service-price"
                     className="text-xs font-semibold text-slate-700 block"
                   >
-                    Seu Preço por Unidade (R$){" "}
+                    Preço Padrão Unitário (R$){" "}
                     <span className="text-rose-500">*</span>
                   </label>
                   <div className="relative">
@@ -198,6 +219,7 @@ export function ServiceFormModal() {
                       min="0"
                       placeholder="0,00"
                       value={basePrice}
+                      disabled={isSubmitting}
                       onChange={(e) => setBasePrice(e.target.value)}
                       className={`pl-9 font-mono ${
                         errors.basePrice
@@ -214,27 +236,26 @@ export function ServiceFormModal() {
                 </div>
               </div>
 
-              <p className="text-[11px] text-slate-500 leading-relaxed">
-                Valor padrão sugerido por{" "}
-                <strong className="text-slate-700">
-                  {SERVICE_UNIT_LABELS[unit]}
-                </strong>
-                . Você poderá ajustá-lo livremente em cada orçamento ou medição.
-              </p>
+              {selectedUnit && (
+                <p className="text-[11px] text-slate-500 leading-relaxed">
+                  Valor unitário padrão por{" "}
+                  <strong className="text-slate-700">
+                    {selectedUnit.symbol}
+                  </strong>
+                  . Ao alterar este valor, ele é atualizado automaticamente para
+                  toda a equipe no catálogo.
+                </p>
+              )}
             </div>
 
-            {/* Seção 4: Detalhes Opcionais (Etiquetas Rápidas + Observações) */}
             <div className="grid grid-cols-1 md:grid-cols-12 gap-5 pt-1">
-              {/* Etiquetas Rápidas */}
               <div className="md:col-span-6 space-y-2.5">
                 <label
                   htmlFor="service-tags"
-                  className="text-xs font-semibold text-slate-700 flex items-center justify-between"
+                  className="text-xs font-semibold text-slate-700 flex items-center gap-1.5"
                 >
-                  <span className="flex items-center gap-1.5">
-                    <Tag className="h-3.5 w-3.5 text-slate-400" />
-                    Etiquetas Rápidas (Opcional)
-                  </span>
+                  <Tag className="h-3.5 w-3.5 text-slate-400" />
+                  Etiquetas Rápidas (Opcional)
                 </label>
 
                 <div className="flex gap-2">
@@ -242,6 +263,7 @@ export function ServiceFormModal() {
                     id="service-tags"
                     placeholder="Ex: Andaime, Altura > 3m..."
                     value={tagInput}
+                    disabled={isSubmitting}
                     onChange={(e) => setTagInput(e.target.value)}
                     onKeyDown={handleKeyDownTag}
                     className="h-9 text-xs"
@@ -250,6 +272,7 @@ export function ServiceFormModal() {
                     type="button"
                     variant="outline"
                     size="sm"
+                    disabled={isSubmitting}
                     onClick={() => addTag(tagInput)}
                     className="h-9 px-3 shrink-0 text-xs"
                   >
@@ -258,7 +281,6 @@ export function ServiceFormModal() {
                   </Button>
                 </div>
 
-                {/* Sugestões clicáveis */}
                 <div className="flex flex-wrap gap-1.5 items-center">
                   {SUGGESTED_TAGS.map((tag) => (
                     <Button
@@ -267,7 +289,7 @@ export function ServiceFormModal() {
                       variant="unstyled"
                       size="auto"
                       onClick={() => addTag(tag)}
-                      disabled={complexityTags.includes(tag)}
+                      disabled={complexityTags.includes(tag) || isSubmitting}
                       className={`text-[10px] rounded-md px-2 py-0.5 border transition-colors ${
                         complexityTags.includes(tag)
                           ? "bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed"
@@ -279,7 +301,6 @@ export function ServiceFormModal() {
                   ))}
                 </div>
 
-                {/* Etiquetas selecionadas */}
                 {complexityTags.length > 0 && (
                   <div className="flex flex-wrap gap-1.5 pt-1">
                     {complexityTags.map((tag) => (
@@ -305,7 +326,6 @@ export function ServiceFormModal() {
                 )}
               </div>
 
-              {/* Observações / O que está incluso */}
               <div className="md:col-span-6 space-y-2.5">
                 <label
                   htmlFor="service-description"
@@ -316,8 +336,9 @@ export function ServiceFormModal() {
                 <Textarea
                   id="service-description"
                   rows={4}
-                  placeholder="Descreva particularidades, ferramentas necessárias ou o que está incluso neste valor..."
+                  placeholder="Descreva particularidades, ferramentas necessárias ou especificações..."
                   value={description}
+                  disabled={isSubmitting}
                   onChange={(e) => setDescription(e.target.value)}
                   className="min-h-[112px] text-xs leading-relaxed"
                 />
@@ -329,16 +350,22 @@ export function ServiceFormModal() {
             <Button
               type="button"
               variant="outline"
-              onClick={closeFormModal}
+              onClick={onClose}
+              disabled={isSubmitting}
               className="text-xs h-10 px-4"
             >
               Cancelar
             </Button>
             <Button
               type="submit"
+              disabled={isSubmitting}
               className="bg-slate-900 text-white hover:bg-slate-800 text-xs font-semibold shadow-sm h-10 px-5"
             >
-              {isEditing ? "Salvar Alterações" : "Salvar no Catálogo"}
+              {isSubmitting
+                ? "Salvando..."
+                : isEditing
+                  ? "Salvar Alterações"
+                  : "Salvar no Catálogo"}
             </Button>
           </DialogFooter>
         </form>

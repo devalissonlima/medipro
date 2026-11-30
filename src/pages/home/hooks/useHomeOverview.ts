@@ -1,22 +1,38 @@
-import { useState, useMemo } from "react"
+import { useMemo, useState } from "react"
+import { useMeasurementsList } from "@/hooks/api/useMeasurements"
+import { useActivityEvents } from "@/hooks/api/useTenancy"
 import { useAuthStore } from "@/stores/authStore"
-import { useMeasurementsStore } from "@/stores/measurementsStore"
-import { useActivityStore } from "@/stores/activityStore"
+import type {
+  ActivityEvent,
+  ActivityTab,
+  DailyPulseSummary,
+} from "@/types/activity"
 import {
-  getGreetingByHour,
   formatFullDate,
+  getGreetingByHour,
   isWithinLast24Hours,
 } from "@/utils/dateUtils"
-import type { DailyPulseSummary, ActivityTab } from "@/types/activity"
 
 export function useHomeOverview() {
   const user = useAuthStore((state) => state.user)
-  const { measurements } = useMeasurementsStore()
-  const { activities, markAsRead, markAllAsRead } = useActivityStore()
-
   const [activeTab, setActiveTab] = useState<ActivityTab>("all")
 
-  // Primeiro nome do usuário para saudação
+  const canViewActivityEvents =
+    user?.role === "MASTER" ||
+    user?.role === "MANAGER" ||
+    user?.role === "SOLO"
+
+  const { data: measurementsData, isLoading: isLoadingMeasurements } =
+    useMeasurementsList({ page: 1, pageSize: 100 })
+
+  const { data: activityData, isLoading: isLoadingEvents } =
+    useActivityEvents({ page: 1, pageSize: 50 }, canViewActivityEvents)
+
+  const measurements = useMemo(
+    () => measurementsData?.items ?? [],
+    [measurementsData?.items]
+  )
+
   const firstName = useMemo(() => {
     if (!user?.name) return "Profissional"
     return user.name.trim().split(" ")[0]
@@ -26,56 +42,82 @@ export function useHomeOverview() {
     return `${getGreetingByHour()}, ${firstName}!`
   }, [firstName])
 
-  const formattedDate = useMemo(() => {
-    return formatFullDate()
-  }, [])
+  const formattedDate = useMemo(() => formatFullDate(), [])
 
-  // Medições pendentes totais (para badge no atalho de dashboard)
   const totalPendingCount = useMemo(() => {
-    return measurements.filter((m) => m.status === "pending").length
+    return measurements.filter(
+      (m) => m.status === "submitted" || m.status === "pending"
+    ).length
   }, [measurements])
 
-  // Eventos estritamente dentro das últimas 24h
-  const events24h = useMemo(() => {
-    return activities.filter((a) => isWithinLast24Hours(a.timestamp))
-  }, [activities])
+  const mappedEvents = useMemo<ActivityEvent[]>(() => {
+    const items = activityData?.items ?? []
+    return items
+      .filter((e) => isWithinLast24Hours(e.occurredAt))
+      .map((e) => ({
+        id: e.id,
+        eventType: e.eventType,
+        actorName: e.actorName,
+        targetTitle: e.targetTitle,
+        amount: e.amount,
+        reason: e.reason,
+        targetRoute: e.targetRoute,
+        timestamp: e.occurredAt,
+        isRead: e.isRead,
+      }))
+  }, [activityData?.items])
 
-  // Resumo consolidado do Daily Pulse (24h)
-  const dailyPulse: DailyPulseSummary = useMemo(() => {
+  const dailyPulse = useMemo<DailyPulseSummary>(() => {
     let createdCount24h = 0
-    let createdAmount24h = 0
+    let createdAmountSum = 0
     let approvedCount24h = 0
-    let approvedAmount24h = 0
-    let attentionCount = 0
+    let approvedAmountSum = 0
 
-    // Calcula a partir dos eventos nas últimas 24 horas
-    events24h.forEach((event) => {
-      if (event.type === "measurement_created") {
+    for (const m of measurements) {
+      const value =
+        m.grandTotal !== null ? m.grandTotal : m.payoutGrandTotal || 0
+
+      if (isWithinLast24Hours(m.createdAt)) {
         createdCount24h += 1
-        createdAmount24h += event.amount || 0
-      } else if (event.type === "measurement_approved") {
-        approvedCount24h += 1
-        approvedAmount24h += event.amount || 0
-      } else if (event.type === "measurement_rejected") {
-        attentionCount += 1
+        createdAmountSum += value
       }
-    })
 
-    // Adiciona medições atuais com status rework se houver
-    const reworkMeasurements = measurements.filter((m) => m.status === "rework").length
-    attentionCount = Math.max(attentionCount, reworkMeasurements)
+      if (
+        m.status === "approved" &&
+        isWithinLast24Hours(m.approvedAt || m.updatedAt)
+      ) {
+        approvedCount24h += 1
+        approvedAmountSum += value
+      }
+    }
+
+    const attentionCount = measurements.filter(
+      (m) =>
+        m.status === "revision_requested" ||
+        m.status === "rework" ||
+        m.status === "rejected"
+    ).length
+
+    const hasAmountVisibility = Boolean(user)
 
     return {
       createdCount24h,
-      createdAmount24h: Math.round(createdAmount24h * 100) / 100,
+      createdAmount24h: hasAmountVisibility
+        ? Math.round(createdAmountSum * 100) / 100
+        : null,
       approvedCount24h,
-      approvedAmount24h: Math.round(approvedAmount24h * 100) / 100,
+      approvedAmount24h: hasAmountVisibility
+        ? Math.round(approvedAmountSum * 100) / 100
+        : null,
       attentionCount,
+      amountLabel: "acumulados",
     }
-  }, [events24h, measurements])
+  }, [measurements, user])
 
-  // Contextual Subtitle
   const contextualSubtitle = useMemo(() => {
+    if (isLoadingMeasurements) {
+      return "Sincronizando medições e indicadores operacionais..."
+    }
     if (totalPendingCount === 0 && dailyPulse.attentionCount === 0) {
       return "Tudo em dia! Nenhuma pendência urgente aguardando sua revisão."
     }
@@ -85,44 +127,31 @@ export function useHomeOverview() {
       } para conferência e liquidação.`
     }
     return `Você tem ${dailyPulse.attentionCount} apontamentos que exigem sua atenção.`
-  }, [totalPendingCount, dailyPulse.attentionCount])
+  }, [isLoadingMeasurements, totalPendingCount, dailyPulse.attentionCount])
 
-  // Filtragem da Timeline pelas tabs (Todas, Medições, Equipe)
+  const isMeasurementEvent = (eventType: string) =>
+    eventType.startsWith("measurement_")
+  const isTeamEvent = (eventType: string) => eventType.startsWith("team_")
+
   const filteredEvents = useMemo(() => {
-    return events24h.filter((event) => {
+    return mappedEvents.filter((event) => {
       if (activeTab === "all") return true
-      if (activeTab === "measurements") {
-        return (
-          event.type === "measurement_created" ||
-          event.type === "measurement_approved" ||
-          event.type === "measurement_rejected"
-        )
-      }
-      if (activeTab === "team") {
-        return (
-          event.type === "team_member_joined" ||
-          event.type === "team_member_left"
-        )
-      }
+      if (activeTab === "measurements") return isMeasurementEvent(event.eventType)
+      if (activeTab === "team") return isTeamEvent(event.eventType)
       return true
     })
-  }, [events24h, activeTab])
+  }, [mappedEvents, activeTab])
 
-  // Contadores para as tabs
-  const tabCounts = useMemo(() => {
-    return {
-      all: events24h.length,
-      measurements: events24h.filter(
-        (e) =>
-          e.type === "measurement_created" ||
-          e.type === "measurement_approved" ||
-          e.type === "measurement_rejected"
+  const tabCounts = useMemo(
+    () => ({
+      all: mappedEvents.length,
+      measurements: mappedEvents.filter((e) =>
+        isMeasurementEvent(e.eventType)
       ).length,
-      team: events24h.filter(
-        (e) => e.type === "team_member_joined" || e.type === "team_member_left"
-      ).length,
-    }
-  }, [events24h])
+      team: mappedEvents.filter((e) => isTeamEvent(e.eventType)).length,
+    }),
+    [mappedEvents]
+  )
 
   return {
     user,
@@ -135,7 +164,8 @@ export function useHomeOverview() {
     activeTab,
     tabCounts,
     setActiveTab,
-    markAsRead,
-    markAllAsRead,
+    canViewActivityEvents,
+    isLoadingMeasurements,
+    isLoadingEvents,
   }
 }

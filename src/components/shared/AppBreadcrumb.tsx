@@ -1,20 +1,104 @@
-import { useLocation, Link } from "react-router-dom"
+import { useQueryClient } from "@tanstack/react-query"
+import { Link, useLocation } from "react-router-dom"
 import { ChevronRight, Home } from "lucide-react"
-import { useProjectsStore } from "@/stores/projectsStore"
-import { useMeasurementsStore } from "@/stores/measurementsStore"
-import { useBudgetsStore } from "@/stores/budgetsStore"
+import { apiQueryKeys } from "@/hooks/api/queryKeys"
+import { useAuthStore } from "@/stores/authStore"
+import type {
+  BudgetDetailResponse,
+  BudgetListItemResponse,
+  MeasurementDetailResponse,
+  MeasurementListItemResponse,
+  PagedResult,
+  ProjectDetailResponse,
+  ProjectFolderResponse,
+  ProjectListItemResponse,
+} from "@/types/api"
 
 export function AppBreadcrumb() {
   const location = useLocation()
   const pathname = location.pathname
-  const { projects, folders } = useProjectsStore()
-  const { measurements } = useMeasurementsStore()
-  const { budgets } = useBudgetsStore()
+  const queryClient = useQueryClient()
+  const tenantId = useAuthStore((s) => s.activeTenantId) || ""
 
-  // O item "Início" existe apenas na página de início ("/")
+  const findBudgetTitle = (budgetId: string): { code?: string; title?: string } | null => {
+    if (!tenantId) return null
+    const detail = queryClient.getQueryData<BudgetDetailResponse>(
+      apiQueryKeys.budgets.detail(tenantId, budgetId)
+    )
+    if (detail) return { code: detail.code, title: detail.title }
+
+    const lists = queryClient.getQueriesData<PagedResult<BudgetListItemResponse>>({
+      queryKey: apiQueryKeys.budgets.all(tenantId),
+    })
+    for (const [, pageData] of lists) {
+      const hit = pageData?.items?.find((item) => item.id === budgetId)
+      if (hit) return { code: hit.code, title: hit.title }
+    }
+    return null
+  }
+
+  const findMeasurementTitle = (measurementId: string): string | null => {
+    if (!tenantId) return null
+    const detail = queryClient.getQueryData<MeasurementDetailResponse>(
+      apiQueryKeys.measurements.detail(tenantId, measurementId)
+    )
+    if (detail) return detail.title
+
+    const lists = queryClient.getQueriesData<PagedResult<MeasurementListItemResponse>>({
+      queryKey: apiQueryKeys.measurements.all(tenantId),
+    })
+    for (const [, pageData] of lists) {
+      const hit = pageData?.items?.find((item) => item.id === measurementId)
+      if (hit) return hit.title
+    }
+    return null
+  }
+
+  const findProjectInfo = (
+    projectId: string
+  ): { title: string; folderId?: string | null; folderName?: string | null } | null => {
+    if (!tenantId) return null
+    const detail = queryClient.getQueryData<ProjectDetailResponse>(
+      apiQueryKeys.projects.detail(tenantId, projectId)
+    )
+    if (detail) {
+      return {
+        title: detail.title,
+        folderId: detail.folder?.id ?? null,
+        folderName: detail.folder?.name ?? null,
+      }
+    }
+
+    const lists = queryClient.getQueriesData<PagedResult<ProjectListItemResponse>>({
+      queryKey: apiQueryKeys.projects.all(tenantId),
+    })
+    for (const [, pageData] of lists) {
+      const hit = pageData?.items?.find((item) => item.id === projectId)
+      if (hit) {
+        return {
+          title: hit.title,
+          folderId: hit.folderId,
+          folderName: hit.folderName,
+        }
+      }
+    }
+    return null
+  }
+
+  const findFolderName = (folderId: string): string | null => {
+    if (!tenantId) return null
+    const folders = queryClient.getQueryData<ProjectFolderResponse[]>(
+      apiQueryKeys.projects.folders(tenantId)
+    )
+    return folders?.find((f) => f.id === folderId)?.name ?? null
+  }
+
   if (pathname === "/") {
     return (
-      <nav aria-label="Breadcrumb" className="flex items-center text-xs text-slate-500 font-medium">
+      <nav
+        aria-label="Breadcrumb"
+        className="flex items-center text-xs text-slate-500 font-medium"
+      >
         <span className="flex items-center gap-1.5 text-slate-900 font-semibold">
           <Home className="h-3.5 w-3.5 text-amber-500" />
           <span>Início</span>
@@ -28,8 +112,12 @@ export function AppBreadcrumb() {
 
   const first = segments[0]
 
-  if (first === "dashboard") {
+  if (first === "selecionar-workspace") {
+    items.push({ label: "Selecionar Workspace", isCurrent: true })
+  } else if (first === "dashboard") {
     items.push({ label: "Dashboard", isCurrent: true })
+  } else if (first === "equipe") {
+    items.push({ label: "Minha Equipe", isCurrent: true })
   } else if (first === "servicos") {
     items.push({ label: "Serviços", isCurrent: true })
   } else if (first === "clientes") {
@@ -50,16 +138,18 @@ export function AppBreadcrumb() {
     if (segments[1] === "novo") {
       items.push({ label: "Novo Orçamento", isCurrent: true })
     } else if (segments[1] && segments[2] === "editar") {
-      const budget = budgets.find((b) => b.id === segments[1])
+      const budget = findBudgetTitle(segments[1])
       items.push({
-        label: budget ? budget.code : "Orçamento",
+        label: budget?.code || "Orçamento",
         href: `/orcamentos/${segments[1]}`,
       })
       items.push({ label: "Editar", isCurrent: true })
     } else if (segments[1]) {
-      const budget = budgets.find((b) => b.id === segments[1])
+      const budget = findBudgetTitle(segments[1])
       items.push({
-        label: budget ? `${budget.code} — ${budget.title}` : "Proposta",
+        label: budget
+          ? `${budget.code || ""} ${budget.title ? `— ${budget.title}` : ""}`.trim()
+          : "Proposta",
         isCurrent: true,
       })
     }
@@ -73,16 +163,16 @@ export function AppBreadcrumb() {
     if (segments[1] === "nova") {
       items.push({ label: "Nova Medição", isCurrent: true })
     } else if (segments[1] === "editar" && segments[2]) {
-      const measurement = measurements.find((m) => m.id === segments[2])
+      const title = findMeasurementTitle(segments[2])
       items.push({ label: "Editar" })
       items.push({
-        label: measurement ? measurement.title : "Medição",
+        label: title || "Medição",
         isCurrent: true,
       })
     } else if (segments[1]) {
-      const measurement = measurements.find((m) => m.id === segments[1])
+      const title = findMeasurementTitle(segments[1])
       items.push({
-        label: measurement ? measurement.title : "Detalhes",
+        label: title || "Detalhes",
         isCurrent: true,
       })
     }
@@ -96,60 +186,59 @@ export function AppBreadcrumb() {
     if (segments[1] === "novo") {
       items.push({ label: "Novo Projeto", isCurrent: true })
     } else if (segments.length === 2) {
-      // Rota de pasta: /projetos/:folderId
-      const folder = (folders || []).find((f) => f.id === segments[1])
-      const project = projects.find((p) => p.id === segments[1])
+      const folderName = findFolderName(segments[1])
+      const project = findProjectInfo(segments[1])
       items.push({
-        label: folder ? folder.name : project ? project.title : "Pasta",
+        label: folderName || project?.title || "Pasta",
         isCurrent: true,
       })
     } else if (segments.length === 3) {
-      // Rota de projeto na raiz: /projetos/:id/:tab -> Exibe apenas: Projetos > [Pasta se houver] > Projeto
-      const project = projects.find((p) => p.id === segments[1])
-      const projectTitle = project ? project.title : "Obra"
-
+      const project = findProjectInfo(segments[1])
       if (project?.folderId) {
-        const folder = (folders || []).find((f) => f.id === project.folderId)
-        if (folder) {
+        const folderName = project.folderName || findFolderName(project.folderId)
+        if (folderName) {
           items.push({
-            label: folder.name,
-            href: `/projetos/${folder.id}`,
+            label: folderName,
+            href: `/projetos/${project.folderId}`,
           })
         }
       }
 
       items.push({
-        label: projectTitle,
+        label: project?.title || "Obra",
         isCurrent: true,
       })
     } else if (segments.length >= 4) {
-      // Rota de projeto dentro de pasta: /projetos/:folderId/:id/:tab -> Exibe apenas: Projetos > Pasta > Projeto
       const folderId = segments[1]
       const projectId = segments[2]
-
-      const folder = (folders || []).find((f) => f.id === folderId)
-      const project = projects.find((p) => p.id === projectId)
+      const folderName = findFolderName(folderId)
+      const project = findProjectInfo(projectId)
 
       items.push({
-        label: folder ? folder.name : "Pasta",
+        label: folderName || project?.folderName || "Pasta",
         href: `/projetos/${folderId}`,
       })
 
       items.push({
-        label: project ? project.title : "Obra",
+        label: project?.title || "Obra",
         isCurrent: true,
       })
     }
   }
 
   return (
-    <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-slate-500 font-medium overflow-x-auto py-1">
+    <nav
+      aria-label="Breadcrumb"
+      className="flex items-center gap-1.5 text-xs text-slate-500 font-medium overflow-x-auto py-1"
+    >
       {items.map((item, index) => {
         const isLast = index === items.length - 1
 
         return (
           <div key={index} className="flex items-center gap-1.5 shrink-0">
-            {index > 0 && <ChevronRight className="h-3 w-3 text-slate-400 shrink-0" />}
+            {index > 0 && (
+              <ChevronRight className="h-3 w-3 text-slate-400 shrink-0" />
+            )}
             {item.href && !isLast ? (
               <Link
                 to={item.href}

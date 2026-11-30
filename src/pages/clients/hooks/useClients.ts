@@ -1,89 +1,77 @@
-import { useState, useMemo } from "react"
+import { useMemo, useState } from "react"
 import { useNavigate } from "react-router-dom"
-import { useClientsStore } from "@/stores/clientsStore"
-import { useMeasurementsStore } from "@/stores/measurementsStore"
-import type { Client, ClientType } from "@/types/client"
-import { parseISO, subDays } from "date-fns"
+import { useToast } from "@/components/ui/use-toast"
+import { useClientsList, useUpdateClientStatus } from "@/hooks/api/useClients"
+import { getApiErrorMessage } from "@/lib/fetchApi"
+import { useAuthStore } from "@/stores/authStore"
+import type { ClientListItemResponse } from "@/types/api"
+import type { Client, ClientStatus, ClientType } from "@/types/client"
+
+function mapApiClientToView(item: ClientListItemResponse): Client {
+  return {
+    id: item.id,
+    name: item.name,
+    companyName: item.companyName ?? undefined,
+    type: item.clientType,
+    status: item.status,
+    phone: item.phone,
+    whatsapp: item.whatsapp ?? undefined,
+    email: item.email ?? undefined,
+    document: item.documentNumber ?? undefined,
+    address: item.primaryAddress
+      ? {
+          id: item.primaryAddress.id,
+          label: item.primaryAddress.label ?? undefined,
+          street: item.primaryAddress.street ?? undefined,
+          number: item.primaryAddress.number ?? undefined,
+          complement: item.primaryAddress.complement ?? undefined,
+          neighborhood: item.primaryAddress.neighborhood ?? undefined,
+          city: item.primaryAddress.city,
+          state: item.primaryAddress.state ?? undefined,
+          zipCode: item.primaryAddress.zipCode ?? undefined,
+          isPrimary: item.primaryAddress.isPrimary,
+        }
+      : undefined,
+    notes: item.notes ?? undefined,
+    totalMeasurementsCount: item.totalMeasurementsCount,
+    totalBilledAmount: item.totalBilledAmount,
+    createdAt: item.createdAt,
+    updatedAt: item.updatedAt,
+  }
+}
 
 export function useClients() {
   const navigate = useNavigate()
-  const {
-    clients,
-    isFormOpen,
-    editingClient,
-    historyClient,
-    notification,
-    openCreateModal,
-    openEditModal,
-    openHistoryDrawer,
-    closeModals,
-    deleteClient,
-    setNotification,
-  } = useClientsStore()
-
-  const { measurements } = useMeasurementsStore()
+  const { toast } = useToast()
+  const user = useAuthStore((state) => state.user)
+  const canManageClients = user?.role !== "MEMBER"
 
   const [searchQuery, setSearchQuery] = useState("")
   const [typeFilter, setTypeFilter] = useState<ClientType | "all">("all")
+  const [statusFilter, setStatusFilter] = useState<ClientStatus | "all">("all")
   const [viewMode, setViewMode] = useState<"grid" | "table">("grid")
 
-  // Enriquecer clientes com dados em tempo real das medições vinculadas
-  const enrichedClients = useMemo(() => {
-    return clients.map((client) => {
-      // Busca medições que batem com o ID ou nome do cliente
-      const clientMeasurements = measurements.filter(
-        (m) =>
-          m.clientId === client.id ||
-          (m.clientName &&
-            (m.clientName.toLowerCase().includes(client.name.toLowerCase()) ||
-              (client.companyName &&
-                m.clientName.toLowerCase().includes(client.companyName.toLowerCase()))))
-      )
+  const [isFormOpen, setIsFormOpen] = useState(false)
+  const [editingClient, setEditingClient] = useState<Client | null>(null)
+  const [historyClient, setHistoryClient] = useState<Client | null>(null)
+  const [togglingStatusId, setTogglingStatusId] = useState<string | null>(null)
 
-      const totalMeasurementsCount = clientMeasurements.length
-      const totalBilledAmount = clientMeasurements
-        .filter((m) => m.status === "approved")
-        .reduce((acc, m) => acc + m.grandTotal, 0)
+  const { data: clientsPage, isLoading, isFetching } = useClientsList({
+    page: 1,
+    pageSize: 100,
+  })
+  const updateClientStatusMutation = useUpdateClientStatus()
 
-      return {
-        ...client,
-        totalMeasurementsCount,
-        totalBilledAmount,
-      }
-    })
-  }, [clients, measurements])
+  const allClients = useMemo<Client[]>(() => {
+    return (clientsPage?.items ?? []).map(mapApiClientToView)
+  }, [clientsPage?.items])
 
-  // KPIs consolidados do topo
-  const metrics = useMemo(() => {
-    const thirtyDaysAgo = subDays(new Date(), 30)
-
-    let totalBilled = 0
-    const activeClientsSet = new Set<string>()
-
-    measurements.forEach((m) => {
-      totalBilled += m.grandTotal
-
-      try {
-        const mDate = parseISO(m.date)
-        if (mDate >= thirtyDaysAgo && m.clientId) {
-          activeClientsSet.add(m.clientId)
-        }
-      } catch {
-        // Se houver erro de data
-      }
-    })
-
-    return {
-      totalClients: clients.length,
-      totalBilled: Math.round(totalBilled * 100) / 100,
-      activeClientsInMonth: activeClientsSet.size,
-    }
-  }, [clients, measurements])
-
-  // Filtragem combinada
   const filteredClients = useMemo(() => {
-    return enrichedClients.filter((client) => {
+    return allClients.filter((client) => {
       if (typeFilter !== "all" && client.type !== typeFilter) {
+        return false
+      }
+      if (statusFilter !== "all" && client.status !== statusFilter) {
         return false
       }
 
@@ -112,20 +100,84 @@ export function useClients() {
 
       return true
     })
-  }, [enrichedClients, typeFilter, searchQuery])
+  }, [allClients, typeFilter, statusFilter, searchQuery])
 
-  // Contadores por tipo para os filtros
-  const typeCounts = useMemo(() => {
+  const typeCounts = useMemo(
+    () => ({
+      all: allClients.length,
+      residential: allClients.filter((c) => c.type === "residential").length,
+      commercial: allClients.filter((c) => c.type === "commercial").length,
+      architect_partner: allClients.filter(
+        (c) => c.type === "architect_partner"
+      ).length,
+    }),
+    [allClients]
+  )
+
+  const metrics = useMemo(() => {
+    const activeCount = allClients.filter((c) => c.status === "active").length
+    const totalBilled = allClients.reduce(
+      (sum, c) => sum + (c.totalBilledAmount || 0),
+      0
+    )
     return {
-      all: enrichedClients.length,
-      residential: enrichedClients.filter((c) => c.type === "residential").length,
-      commercial: enrichedClients.filter((c) => c.type === "commercial").length,
-      architect_partner: enrichedClients.filter((c) => c.type === "architect_partner")
-        .length,
+      totalClients: allClients.length,
+      totalBilled,
+      activeClientsCount: activeCount,
     }
-  }, [enrichedClients])
+  }, [allClients])
 
-  // Ação de Criar Nova Medição Direta pré-vinculada ao cliente
+  const openCreateModal = () => {
+    if (!canManageClients) return
+    setEditingClient(null)
+    setIsFormOpen(true)
+  }
+
+  const openEditModal = (client: Client) => {
+    if (!canManageClients) return
+    setEditingClient(client)
+    setIsFormOpen(true)
+  }
+
+  const openHistoryDrawer = (client: Client) => {
+    setHistoryClient(client)
+  }
+
+  const closeModals = () => {
+    setIsFormOpen(false)
+    setEditingClient(null)
+    setHistoryClient(null)
+  }
+
+  const toggleClientStatus = async (client: Client) => {
+    if (!canManageClients) return
+    const nextStatus: ClientStatus =
+      client.status === "active" ? "inactive" : "active"
+
+    setTogglingStatusId(client.id)
+    try {
+      await updateClientStatusMutation.mutateAsync({
+        id: client.id,
+        data: { status: nextStatus },
+      })
+      toast({
+        title:
+          nextStatus === "active"
+            ? "Cliente reativado"
+            : "Cliente marcado como inativo",
+        description: `${client.name} foi atualizado com sucesso.`,
+      })
+    } catch (error) {
+      toast({
+        variant: "destructive",
+        title: "Erro ao alterar status do cliente",
+        description: getApiErrorMessage(error),
+      })
+    } finally {
+      setTogglingStatusId(null)
+    }
+  }
+
   const handleCreateMeasurementForClient = (client: Client) => {
     navigate(`/medicoes/nova?clientId=${client.id}`)
   }
@@ -133,30 +185,35 @@ export function useClients() {
   const clearFilters = () => {
     setSearchQuery("")
     setTypeFilter("all")
+    setStatusFilter("all")
   }
 
   return {
     clients: filteredClients,
-    allClients: enrichedClients,
+    allClients,
     metrics,
     searchQuery,
     setSearchQuery,
     typeFilter,
     setTypeFilter,
+    statusFilter,
+    setStatusFilter,
     typeCounts,
     viewMode,
     setViewMode,
+    isLoading: isLoading && !clientsPage,
+    isFetching,
+    canManageClients,
     isFormOpen,
     editingClient,
     historyClient,
-    notification,
+    togglingStatusId,
     openCreateModal,
     openEditModal,
     openHistoryDrawer,
     closeModals,
-    deleteClient,
+    toggleClientStatus,
     handleCreateMeasurementForClient,
     clearFilters,
-    dismissNotification: () => setNotification(null),
   }
 }

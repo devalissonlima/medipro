@@ -1,18 +1,19 @@
+import { useCurrentTenant } from "@/hooks/api/useTenancy"
 import { useAuthStore } from "@/stores/authStore"
 
 export function usePlanData() {
   const user = useAuthStore((state) => state.user)
+  const { data: currentTenant, isLoading } = useCurrentTenant()
 
-  const currentPlan = {
-    name: user?.plano || "Plano Pro",
-    status: "Ativo",
-    price: "R$ 149,90/mês",
-    renewalDate: "15 de Dezembro de 2026",
-    seatsUsed: 12,
-    seatsTotal: 25,
-  }
+  const entitlement = currentTenant?.entitlement ?? null
+  const usage = currentTenant?.usage ?? null
 
   return {
-    currentPlan,
+    user,
+    isLoading,
+    tenantName: currentTenant?.name || user?.companyName || "Workspace",
+    tenantType: currentTenant?.tenantType || user?.tenantType || "company",
+    entitlement,
+    usage,
   }
 }

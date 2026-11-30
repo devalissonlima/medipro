@@ -1,15 +1,14 @@
-import {
-  HardHat,
-} from "lucide-react"
+import { Users } from "lucide-react"
 import { PageContainer } from "@/components/shared/PageContainer"
 import { PageHeader } from "@/components/shared/PageHeader"
 import { Badge } from "@/components/ui/badge"
-import { TeamUsageBanner } from "./components/TeamUsageBanner"
-import { TeamFilters } from "./components/TeamFilters"
-import { TeamTable } from "./components/TeamTable"
-import { TeamEmptyState } from "./components/TeamEmptyState"
+import { Skeleton } from "@/components/ui/skeleton"
 import { InviteMemberModal } from "./components/InviteMemberModal"
 import { LimitReachedDialog } from "./components/LimitReachedDialog"
+import { TeamEmptyState } from "./components/TeamEmptyState"
+import { TeamFilters } from "./components/TeamFilters"
+import { TeamTable } from "./components/TeamTable"
+import { TeamUsageBanner } from "./components/TeamUsageBanner"
 import { useTeamMembers } from "./hooks/useTeamMembers"
 
 export function TeamPage() {
@@ -17,81 +16,102 @@ export function TeamPage() {
     members,
     allMembers,
     planUsage,
+    isSoloTenant,
     searchQuery,
     setSearchQuery,
     statusFilter,
     setStatusFilter,
     statusCounts,
+    isLoading,
+    isInviteModalOpen,
+    editingMember,
+    isLimitDialogOpen,
+    pendingStatusMemberId,
     openInviteModal,
     openEditModal,
-    deleteMember,
-    toggleMemberStatus,
-    resendInvite,
+    closeModals,
+    changeMemberStatus,
     clearFilters,
   } = useTeamMembers()
 
   return (
     <PageContainer className="space-y-6 pb-24">
-      {/* Cabeçalho da Equipe */}
       <PageHeader
         title="Minha Equipe"
-        description="Gestão de instaladores, revestidores e ajudantes de campo. Controle de acessos e monitoramento de capacidade de licenças."
+        description="Gerencie acessos, papéis e status de Supervisores e Membros conforme a capacidade de licenças do plano."
         badge={
-          <Badge variant="outline" className="text-blue-800 bg-blue-50 border-blue-300 gap-1.5 font-semibold text-xs">
-            <HardHat className="h-3.5 w-3.5 text-blue-600" />
-            Recursos Humanos & Obra
+          <Badge
+            variant="outline"
+            className="text-blue-800 bg-blue-50 border-blue-300 gap-1.5 font-semibold text-xs"
+          >
+            <Users className="h-3.5 w-3.5 text-blue-600" />
+            Gestão de Acessos &amp; Plano
           </Badge>
         }
       />
 
-      {/* 1. Barra de Capacidade e Licenças do Plano */}
-      <TeamUsageBanner usage={planUsage} />
-
-      {/* 2. Filtros e Ações de Busca */}
-      <TeamFilters
-        searchQuery={searchQuery}
-        statusFilter={statusFilter}
-        statusCounts={statusCounts}
-        isAtLimit={planUsage.isAtLimit}
-        onSearchChange={setSearchQuery}
-        onStatusChange={setStatusFilter}
-        onOpenInvite={openInviteModal}
-        onClearFilters={clearFilters}
-      />
-
-      {/* 3. Tabela de Membros ou Estado Vazio */}
-      {members.length === 0 ? (
-        <TeamEmptyState
-          onClearFilters={clearFilters}
-          onOpenInvite={openInviteModal}
-          isFiltered={searchQuery !== "" || statusFilter !== "all"}
-        />
-      ) : (
-        <div className="space-y-2">
-          <div className="flex items-center justify-between px-1">
-            <span className="text-xs font-semibold text-slate-500">
-              Profissionais Cadastrados ({members.length})
-            </span>
-            <span className="text-xs text-slate-400">
-              Total de membros: {allMembers.length}
-            </span>
-          </div>
-
-          <TeamTable
-            members={members}
-            onEdit={openEditModal}
-            onToggleStatus={toggleMemberStatus}
-            onResendInvite={resendInvite}
-            onDelete={deleteMember}
-          />
+      {isLoading ? (
+        <div className="space-y-4">
+          <Skeleton className="h-28 w-full rounded-xl" />
+          <Skeleton className="h-20 w-full rounded-xl" />
+          <Skeleton className="h-64 w-full rounded-xl" />
         </div>
+      ) : (
+        <>
+          <TeamUsageBanner usage={planUsage} />
+
+          <TeamFilters
+            searchQuery={searchQuery}
+            statusFilter={statusFilter}
+            statusCounts={statusCounts}
+            isAtLimit={planUsage.isAtLimit}
+            isSoloTenant={isSoloTenant}
+            onSearchChange={setSearchQuery}
+            onStatusChange={setStatusFilter}
+            onOpenInvite={openInviteModal}
+            onClearFilters={clearFilters}
+          />
+
+          {members.length === 0 ? (
+            <TeamEmptyState
+              onClearFilters={clearFilters}
+              onOpenInvite={openInviteModal}
+              isFiltered={searchQuery !== "" || statusFilter !== "all"}
+            />
+          ) : (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between px-1">
+                <span className="text-xs font-semibold text-slate-500">
+                  Usuários Listados ({members.length})
+                </span>
+                <span className="text-xs text-slate-400">
+                  Total no workspace: {allMembers.length}
+                </span>
+              </div>
+
+              <TeamTable
+                members={members}
+                pendingStatusMemberId={pendingStatusMemberId}
+                onEdit={openEditModal}
+                onChangeStatus={changeMemberStatus}
+              />
+            </div>
+          )}
+        </>
       )}
 
-      {/* Modal de Convidar / Editar Colaborador */}
-      <InviteMemberModal />
+      <InviteMemberModal
+        open={isInviteModalOpen}
+        editingMember={editingMember}
+        onClose={closeModals}
+      />
 
-      {/* Modal de Limite Atingido (Upsell para /plano) */}
-      <LimitReachedDialog />
+      <LimitReachedDialog
+        open={isLimitDialogOpen}
+        planName={planUsage.planName}
+        maxLicenses={planUsage.maxLicenses}
+        onClose={closeModals}
+      />
     </PageContainer>
   )
 }

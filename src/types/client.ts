@@ -1,11 +1,17 @@
 export type ClientType = "residential" | "commercial" | "architect_partner"
+export type ClientStatus = "active" | "inactive"
 
 export interface ClientAddress {
+  id?: string
+  label?: string
   street?: string
   number?: string
+  complement?: string
   neighborhood?: string
   city: string
   state?: string
+  zipCode?: string
+  isPrimary?: boolean
 }
 
 export interface Client {
@@ -13,6 +19,7 @@ export interface Client {
   name: string
   companyName?: string
   type: ClientType
+  status: ClientStatus
   phone: string
   whatsapp?: string
   email?: string

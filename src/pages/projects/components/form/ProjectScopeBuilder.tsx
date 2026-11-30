@@ -1,37 +1,98 @@
-import React from "react"
-import { Plus, Trash2, Layers, AlertCircle } from "lucide-react"
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
+import React, { useMemo, useState } from "react"
+import { Layers, MapPin, Plus, Search, Trash2 } from "lucide-react"
+import {
+  CatalogServicePickerModal,
+  type CatalogPickerItem,
+} from "@/components/shared/CatalogServicePickerModal"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Select } from "@/components/ui/select"
-import { useMasterCatalogStore } from "@/stores/masterCatalogStore"
-import { MASTER_SERVICE_UNIT_LABELS } from "@/types/catalog"
-import type { ProjectScopeItem } from "@/types/project"
+import { Skeleton } from "@/components/ui/skeleton"
+import { useCatalogItems, useMeasurementUnits } from "@/hooks/api/useCatalog"
+import { CATALOG_ITEM_TYPE_BADGES, type CatalogItemType } from "@/types/catalog"
+import { formatCurrency } from "@/utils/calculations"
+import type { ProjectScopeDraftItem } from "@/utils/projectMappers"
 
 interface ProjectScopeBuilderProps {
-  items: ProjectScopeItem[]
-  onChange: (items: ProjectScopeItem[]) => void
+  items: ProjectScopeDraftItem[]
+  onChange: (items: ProjectScopeDraftItem[]) => void
 }
 
 export const ProjectScopeBuilder: React.FC<ProjectScopeBuilderProps> = ({
   items,
   onChange,
 }) => {
-  const masterServices = useMasterCatalogStore((state) => state.services)
+  const [isPickerOpen, setIsPickerOpen] = useState(false)
 
-  const handleAddItem = () => {
-    const defaultMaster = masterServices[0]
-    if (!defaultMaster) return
+  const { data: catalogPage, isLoading: isLoadingCatalog } = useCatalogItems({
+    page: 1,
+    pageSize: 100,
+    isActive: true,
+  })
+  const { data: units = [] } = useMeasurementUnits()
 
-    const newItem: ProjectScopeItem = {
-      id: `scope-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
-      projectId: "",
-      masterServiceId: defaultMaster.id,
-      serviceName: defaultMaster.name,
+  const catalogItems = useMemo(
+    () => catalogPage?.items ?? [],
+    [catalogPage?.items]
+  )
+
+  const pickerItems = useMemo<CatalogPickerItem[]>(() => {
+    return catalogItems.map((item) => ({
+      id: item.id,
+      itemType: item.itemType,
+      name: item.name,
+      category: item.category,
+      unit: item.unit.symbol || item.unit.code,
+      price: item.defaultUnitPrice ?? 0,
+      description: item.description ?? undefined,
+      tags: item.complexityTags,
+    }))
+  }, [catalogItems])
+
+  const handleSelectPickerItem = (picked: CatalogPickerItem) => {
+    const cat = catalogItems.find((c) => c.id === picked.id)
+    if (!cat) return
+
+    const newItem: ProjectScopeDraftItem = {
+      id: `scp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      catalogItemId: cat.id,
+      unitId: cat.unit.id,
+      unitCode: cat.unit.code,
+      itemType: cat.itemType,
       environment: "",
-      unit: MASTER_SERVICE_UNIT_LABELS[defaultMaster.defaultUnit] || defaultMaster.defaultUnit,
-      maxQuantity: 10,
-      executedQuantity: 0,
+      serviceName: cat.name,
+      unit: cat.unit.symbol || cat.unit.code,
+      maxQuantity: 1,
+      unitSalePrice: cat.defaultUnitPrice ?? 0,
+      unitCostPrice: 0,
+    }
+
+    onChange([...items, newItem])
+    setIsPickerOpen(false)
+  }
+
+  const handleAddManualItem = (itemType: CatalogItemType = "labor") => {
+    const defaultUnit =
+      itemType === "subcontract"
+        ? units.find((u) => u.code === "diaria") || units[0]
+        : itemType === "material"
+          ? units.find((u) => u.code === "un") || units[0]
+          : units.find((u) => u.code === "m2") || units[0]
+
+    const newItem: ProjectScopeDraftItem = {
+      id: `scp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      catalogItemId: null,
+      unitId: defaultUnit?.id || null,
+      unitCode: defaultUnit?.code || "m2",
+      itemType,
+      environment: "",
+      serviceName: "",
+      unit: defaultUnit?.symbol || defaultUnit?.code || "m²",
+      maxQuantity: 1,
+      unitSalePrice: 0,
+      unitCostPrice: 0,
     }
 
     onChange([...items, newItem])
@@ -39,195 +100,267 @@ export const ProjectScopeBuilder: React.FC<ProjectScopeBuilderProps> = ({
 
   const handleUpdateItem = (
     id: string,
-    field: keyof ProjectScopeItem,
-    value: string | number
+    patch: Partial<ProjectScopeDraftItem>
   ) => {
-    onChange(
-      items.map((item) => {
-        if (item.id !== id) return item
-
-        if (field === "masterServiceId") {
-          const selectedMaster = masterServices.find((m) => m.id === value)
-          if (selectedMaster) {
-            return {
-              ...item,
-              masterServiceId: selectedMaster.id,
-              serviceName: selectedMaster.name,
-              unit:
-                MASTER_SERVICE_UNIT_LABELS[selectedMaster.defaultUnit] ||
-                selectedMaster.defaultUnit,
-            }
-          }
-        }
-
-        if (field === "maxQuantity") {
-          const num = typeof value === "number" ? value : parseFloat(String(value)) || 0
-          return { ...item, maxQuantity: num < 0 ? 0 : num }
-        }
-
-        return { ...item, [field]: value }
-      })
-    )
+    onChange(items.map((item) => (item.id === id ? { ...item, ...patch } : item)))
   }
 
   const handleRemoveItem = (id: string) => {
     onChange(items.filter((item) => item.id !== id))
   }
 
+  const scopeTotalValue = useMemo(() => {
+    return items.reduce(
+      (sum, item) =>
+        sum + (Number(item.maxQuantity) || 0) * (Number(item.unitSalePrice) || 0),
+      0
+    )
+  }, [items])
+
   return (
-    <Card className="border-slate-200/90 shadow-2xs bg-white overflow-hidden">
-      <CardHeader className="bg-slate-50/60 pb-3 border-b border-slate-100">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="space-y-0.5">
-            <CardTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
-              <Layers className="h-4 w-4 text-amber-500" />
-              Escopo Previsto / Planilha de Quantidades
-            </CardTitle>
-            <CardDescription className="text-xs text-slate-500">
-              Cadastre o teto máximo de serviços orçados para esta obra. A trava elástica do MediPro alertará quando as medições ultrapassarem esses limites.
-            </CardDescription>
-          </div>
+    <Card className="border-slate-200/90 bg-white shadow-2xs">
+      <CardHeader className="p-4 sm:p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <CardTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
+            <Layers className="h-4 w-4 text-amber-600" />
+            <span>Escopo Previsto da Obra (Itens & Metragens)</span>
+          </CardTitle>
+          <p className="text-xs text-slate-500 mt-1">
+            Cadastre os serviços, materiais e equipes que servirão como limite
+            contratual nas medições de campo.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
           <Button
             type="button"
+            variant="outline"
             size="sm"
-            onClick={handleAddItem}
-            className="h-8 text-xs bg-slate-900 hover:bg-slate-800 text-white font-semibold gap-1.5 shrink-0"
+            onClick={() => setIsPickerOpen(true)}
+            className="h-8 gap-1.5 text-xs font-semibold border-amber-300 bg-amber-50/70 text-amber-900 hover:bg-amber-100/70"
           >
-            <Plus className="h-3.5 w-3.5 text-amber-400" />
-            <span>Adicionar Serviço ao Escopo</span>
+            <Search className="h-3.5 w-3.5" />
+            <span>Buscar no Catálogo</span>
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => handleAddManualItem("labor")}
+            className="h-8 gap-1.5 text-xs font-semibold border-slate-300 bg-white hover:bg-slate-50"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            <span>Item Avulso</span>
           </Button>
         </div>
       </CardHeader>
 
-      <CardContent className="p-4 sm:p-5">
-        {items.length === 0 ? (
-          <div className="border border-dashed border-slate-200 rounded-xl p-6 text-center space-y-2 bg-slate-50/40">
-            <Layers className="h-7 w-7 text-slate-300 mx-auto" />
+      <CardContent className="p-4 sm:p-5 space-y-4">
+        {isLoadingCatalog ? (
+          <div className="space-y-2">
+            <Skeleton className="h-14 w-full rounded-xl" />
+            <Skeleton className="h-14 w-full rounded-xl" />
+          </div>
+        ) : items.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/70 p-8 text-center space-y-2">
             <p className="text-xs font-semibold text-slate-700">
-              Nenhum item adicionado ao escopo ainda
+              Nenhum item de escopo adicionado ainda
             </p>
-            <p className="text-[11px] text-slate-400 max-w-md mx-auto">
-              Defina os ambientes e os limites de metragem/quantidade previstos para evitar cobranças de mão de obra excedente sem auditoria prévia.
+            <p className="text-[11px] text-slate-500 max-w-md mx-auto">
+              Você pode buscar serviços/materiais do catálogo da empresa ou
+              adicionar itens personalizados.
             </p>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={handleAddItem}
-              className="text-xs h-8 border-slate-300 text-slate-700 hover:bg-slate-100 gap-1.5 mt-2"
-            >
-              <Plus className="h-3.5 w-3.5 text-amber-500" />
-              <span>Inserir Primeiro Item</span>
-            </Button>
           </div>
         ) : (
           <div className="space-y-3">
-            {/* Cabeçalho das colunas em telas maiores */}
-            <div className="hidden md:grid md:grid-cols-12 gap-3 text-[11px] font-bold text-slate-400 uppercase tracking-wider px-2">
-              <div className="col-span-3">Ambiente / Setor</div>
-              <div className="col-span-5">Tipo de Serviço (Catálogo)</div>
-              <div className="col-span-3">Qtd. Máxima Prevista</div>
-              <div className="col-span-1 text-right">Ação</div>
-            </div>
+            {items.map((item, idx) => {
+              const typeBadge = CATALOG_ITEM_TYPE_BADGES[item.itemType]
+              const lineTotal =
+                (Number(item.maxQuantity) || 0) *
+                (Number(item.unitSalePrice) || 0)
 
-            {items.map((item) => (
-              <div
-                key={item.id}
-                className="grid grid-cols-1 md:grid-cols-12 gap-2.5 p-3 rounded-xl border border-slate-200/90 bg-slate-50/30 hover:border-slate-300 transition-colors items-center"
-              >
-                {/* 1. Ambiente / Setor */}
-                <div className="col-span-1 md:col-span-3 space-y-1">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase md:hidden block">
-                    Ambiente / Setor:
-                  </span>
-                  <Input
-                    value={item.environment || ""}
-                    onChange={(e) =>
-                      handleUpdateItem(item.id, "environment", e.target.value)
-                    }
-                    placeholder="Ex: Cozinha, Suíte..."
-                    className="text-xs h-8 bg-white"
-                  />
-                </div>
+              return (
+                <div
+                  key={item.id}
+                  className="rounded-xl border border-slate-200/90 bg-slate-50/40 p-3.5 space-y-3"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="flex h-5 w-5 items-center justify-center rounded-full bg-slate-900 text-[10px] font-bold text-white">
+                        {idx + 1}
+                      </span>
+                      <Badge
+                        variant="outline"
+                        className={`text-[10px] font-semibold ${typeBadge.className}`}
+                      >
+                        {typeBadge.label}
+                      </Badge>
+                      {item.catalogItemId && (
+                        <Badge className="bg-emerald-50 text-emerald-700 border-emerald-200 text-[10px] font-semibold">
+                          Catálogo
+                        </Badge>
+                      )}
+                    </div>
 
-                {/* 2. Tipo de Serviço (Select Master) */}
-                <div className="col-span-1 md:col-span-5 space-y-1">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase md:hidden block">
-                    Tipo de Serviço:
-                  </span>
-                  <Select
-                    value={item.masterServiceId}
-                    onChange={(e) =>
-                      handleUpdateItem(item.id, "masterServiceId", e.target.value)
-                    }
-                    className="w-full text-xs h-8 bg-white font-medium"
-                  >
-                    {masterServices.map((master) => (
-                      <option key={master.id} value={master.id}>
-                        {master.name} ({master.category})
-                      </option>
-                    ))}
-                  </Select>
-                </div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-mono font-bold text-slate-800">
+                        {formatCurrency(lineTotal)}
+                      </span>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => handleRemoveItem(item.id)}
+                        className="h-7 w-7 text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                        aria-label="Remover item do escopo"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
+                  </div>
 
-                {/* 3. Quantidade Máxima Prevista + Unidade */}
-                <div className="col-span-1 md:col-span-3 space-y-1">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase md:hidden block">
-                    Qtd. Máxima Prevista:
-                  </span>
-                  <div className="flex items-center gap-1.5">
-                    <Input
-                      type="number"
-                      step="0.01"
-                      min="0.01"
-                      value={item.maxQuantity || ""}
-                      onChange={(e) =>
-                        handleUpdateItem(item.id, "maxQuantity", e.target.value)
-                      }
-                      placeholder="0.00"
-                      className="text-xs h-8 bg-white font-mono font-semibold"
-                    />
-                    <span className="text-xs font-semibold text-slate-600 bg-slate-100 border border-slate-200 px-2 py-1 rounded h-8 flex items-center shrink-0">
-                      {item.unit}
-                    </span>
+                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+                    <div className="sm:col-span-4 space-y-1">
+                      <label className="text-[11px] font-semibold text-slate-600 block">
+                        Descrição do Item <span className="text-rose-500">*</span>
+                      </label>
+                      <Input
+                        value={item.serviceName}
+                        onChange={(e) =>
+                          handleUpdateItem(item.id, {
+                            serviceName: e.target.value,
+                          })
+                        }
+                        placeholder="Ex: Pintura acrílica 2 demãos"
+                        className="h-8 text-xs bg-white"
+                      />
+                    </div>
+
+                    <div className="sm:col-span-2 space-y-1">
+                      <label className="text-[11px] font-semibold text-slate-600 block">
+                        Natureza
+                      </label>
+                      <Select
+                        value={item.itemType}
+                        onChange={(e) =>
+                          handleUpdateItem(item.id, {
+                            itemType: e.target.value as CatalogItemType,
+                          })
+                        }
+                        className="h-8 text-xs bg-white"
+                      >
+                        <option value="labor">Mão de Obra</option>
+                        <option value="material">Material</option>
+                        <option value="subcontract">Terceiro</option>
+                      </Select>
+                    </div>
+
+                    <div className="sm:col-span-2 space-y-1">
+                      <label className="text-[11px] font-semibold text-slate-600 flex items-center gap-1">
+                        <MapPin className="h-3 w-3 text-slate-400" />
+                        Ambiente
+                      </label>
+                      <Input
+                        value={item.environment || ""}
+                        onChange={(e) =>
+                          handleUpdateItem(item.id, {
+                            environment: e.target.value,
+                          })
+                        }
+                        placeholder="Ex: Sala / Apto 101"
+                        className="h-8 text-xs bg-white"
+                      />
+                    </div>
+
+                    <div className="sm:col-span-1 space-y-1">
+                      <label className="text-[11px] font-semibold text-slate-600 block">
+                        Unid.
+                      </label>
+                      <Select
+                        value={item.unitId || ""}
+                        onChange={(e) => {
+                          const selected = units.find(
+                            (u) => u.id === e.target.value
+                          )
+                          if (selected) {
+                            handleUpdateItem(item.id, {
+                              unitId: selected.id,
+                              unitCode: selected.code,
+                              unit: selected.symbol || selected.code,
+                            })
+                          }
+                        }}
+                        className="h-8 text-xs bg-white"
+                      >
+                        {units.map((u) => (
+                          <option key={u.id} value={u.id}>
+                            {u.symbol || u.code}
+                          </option>
+                        ))}
+                      </Select>
+                    </div>
+
+                    <div className="sm:col-span-1 space-y-1">
+                      <label className="text-[11px] font-semibold text-slate-600 block">
+                        Qtd.
+                      </label>
+                      <Input
+                        type="number"
+                        step="0.01"
+                        min="0.01"
+                        value={item.maxQuantity}
+                        onChange={(e) =>
+                          handleUpdateItem(item.id, {
+                            maxQuantity: Number(e.target.value) || 0,
+                          })
+                        }
+                        className="h-8 text-xs bg-white font-mono"
+                      />
+                    </div>
+
+                    <div className="sm:col-span-2 space-y-1">
+                      <label className="text-[11px] font-semibold text-slate-600 block">
+                        Valor Unit. (R$)
+                      </label>
+                      <Input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        value={item.unitSalePrice}
+                        onChange={(e) =>
+                          handleUpdateItem(item.id, {
+                            unitSalePrice: Number(e.target.value) || 0,
+                          })
+                        }
+                        className="h-8 text-xs bg-white font-mono"
+                      />
+                    </div>
                   </div>
                 </div>
+              )
+            })}
 
-                {/* 4. Ação Remover */}
-                <div className="col-span-1 md:col-span-1 flex justify-end">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    onClick={() => handleRemoveItem(item.id)}
-                    className="h-8 w-8 text-rose-500 hover:text-rose-700 hover:bg-rose-50"
-                    title="Remover item do escopo"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </Button>
-                </div>
-              </div>
-            ))}
-
-            <div className="flex items-center justify-between pt-2 text-xs text-slate-500">
-              <span className="flex items-center gap-1.5 text-slate-600">
-                <AlertCircle className="h-3.5 w-3.5 text-amber-500" />
-                Total de {items.length} {items.length === 1 ? "item orçado" : "itens orçados"} no escopo deste projeto.
+            <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-900 px-4 py-3 text-white">
+              <span className="text-xs font-semibold text-slate-300">
+                Total Estimado do Escopo ({items.length}{" "}
+                {items.length === 1 ? "item" : "itens"})
               </span>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={handleAddItem}
-                className="text-xs h-7 text-slate-700 hover:text-slate-900 gap-1 font-semibold"
-              >
-                <Plus className="h-3 w-3 text-amber-500" />
-                Adicionar mais
-              </Button>
+              <span className="text-base font-black font-mono text-amber-400">
+                {formatCurrency(scopeTotalValue)}
+              </span>
             </div>
           </div>
         )}
       </CardContent>
+
+      <CatalogServicePickerModal
+        open={isPickerOpen}
+        onOpenChange={setIsPickerOpen}
+        title="Adicionar Item do Catálogo ao Escopo"
+        description="Selecione um serviço, material ou diária para compor o escopo previsto desta obra."
+        items={pickerItems}
+        onSelect={handleSelectPickerItem}
+      />
     </Card>
   )
 }

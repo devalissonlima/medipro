@@ -2,9 +2,11 @@ import type { CatalogItemType } from "./catalog"
 
 export type MeasurementStatus =
   | "draft"
+  | "submitted"
   | "pending"
   | "approved"
   | "rejected"
+  | "revision_requested"
   | "rework"
 
 export type ExceededReason =
@@ -48,6 +50,8 @@ export interface MeasurementServiceItem {
   id: string
   masterServiceId?: string
   serviceId: string
+  projectScopeItemId?: string | null
+  unitId?: string | null
   itemType?: CatalogItemType
   serviceName: string
   environment?: string
@@ -55,14 +59,26 @@ export interface MeasurementServiceItem {
   unit: string
   quantity: number
   unitPrice: number
+  payoutUnitPrice?: number
   subtotal: number
-  // Novos campos de controle e auditoria
+  payoutSubtotal?: number
+  plannedQuantity?: number | null
+  previouslyMeasuredQuantity?: number
+  remainingPlannedQuantity?: number | null
+  elasticMaxQuantity?: number | null
   isOutOfScope: boolean
   isExceeded: boolean
   exceededQuantity?: number
   exceededReason?: ExceededReason
   justificationNotes?: string
   evidencePhotoUrl?: string
+  evidences?: Array<{
+    id: string
+    fileUrl: string
+    storageKey: string
+    fileName: string
+    contentType: string
+  }>
   auditStatus: AuditStatus
 }
 
@@ -72,10 +88,17 @@ export interface OperationalCosts {
   food?: number
   extraSetup?: number
   notes?: string
+  rawCosts?: Array<{
+    id: string
+    costType: "transport" | "lodging" | "food" | "extra_setup" | "other"
+    description: string | null
+    amount: number
+  }>
 }
 
 export interface Measurement {
   id: string
+  code?: string
   title: string
   date: string
   location?: string
@@ -83,16 +106,29 @@ export interface Measurement {
   clientName?: string
   projectId?: string
   projectTitle?: string
+  projectStatus?: string | null
   isTeamContext: boolean
   leaderId?: string
+  leaderMembershipId?: string | null
   collaboratorId?: string
+  createdByMembershipId?: string | null
   collaboratorName?: string
   collaboratorAvatar?: string
   items: MeasurementServiceItem[]
+  itemsCount?: number
+  evidencesCount?: number
+  costsCount?: number
   operationalCosts?: OperationalCosts
   servicesTotal: number
   costsTotal: number
   grandTotal: number
+  payoutServicesTotal?: number
+  payoutGrandTotal?: number
+  hasExceededItems?: boolean
+  hasPendingAuditItems?: boolean
+  isLockedInPayout?: boolean
+  elasticLockTolerancePercentage?: number
+  requireMeasurementEvidence?: boolean
   status: MeasurementStatus
   reworkNote?: string
   shareableUrlToken: string
@@ -115,6 +151,11 @@ export const MEASUREMENT_STATUS_CONFIG: Record<
     variant: "outline",
     badgeClass: "bg-slate-100 text-slate-700 border-slate-300",
   },
+  submitted: {
+    label: "Aguardando Conferência",
+    variant: "secondary",
+    badgeClass: "bg-amber-50 text-amber-800 border-amber-300",
+  },
   pending: {
     label: "Pendente",
     variant: "secondary",
@@ -129,6 +170,11 @@ export const MEASUREMENT_STATUS_CONFIG: Record<
     label: "Rejeitado",
     variant: "destructive",
     badgeClass: "bg-rose-50 text-rose-800 border-rose-300",
+  },
+  revision_requested: {
+    label: "Para Ajustar",
+    variant: "outline",
+    badgeClass: "bg-orange-50 text-orange-800 border-orange-300",
   },
   rework: {
     label: "Ajustar",

@@ -1,79 +1,184 @@
-import { useState, useMemo } from "react"
-import { useTeamStore } from "@/stores/teamStore"
-import type { MemberStatus } from "@/types/team"
+import { useMemo, useState } from "react"
+import { useToast } from "@/components/ui/use-toast"
+import {
+  useCurrentTenant,
+  useTenantMembers,
+  useUpdateTenantMemberStatus,
+} from "@/hooks/api/useTenancy"
+import { getApiErrorMessage } from "@/lib/fetchApi"
+import { useAuthStore } from "@/stores/authStore"
+import type { ApiTeamMemberStatus, TenantMemberResponse } from "@/types/api"
+import {
+  TEAM_ACCOUNT_TYPE_CONFIG,
+  type TeamMember,
+  type TeamMemberStatus,
+  type TeamRole,
+} from "@/types/team"
+
+function mapApiMember(item: TenantMemberResponse): TeamMember {
+  return {
+    id: item.id,
+    name: item.displayName,
+    email: item.email,
+    accountType: item.role as TeamRole,
+    status: item.status,
+    avatarUrl: item.avatarUrl ?? undefined,
+    phone: item.phone,
+    specialty: item.specialty,
+    baseRate: item.baseRate,
+    signatureUrl: item.signatureUrl,
+    signatureName: item.signatureName,
+    hasValidSignature: item.hasValidSignature,
+    invitedAt: item.invitedAt,
+    activatedAt: item.joinedAt,
+    createdAt: item.createdAt,
+  }
+}
 
 export function useTeamMembers() {
-  const {
-    members,
-    getPlanUsage,
-    isInviteModalOpen,
-    isLimitDialogOpen,
-    editingMember,
-    notification,
-    openInviteModal,
-    openEditModal,
-    closeModals,
-    deleteMember,
-    toggleMemberStatus,
-    resendInvite,
-    setNotification,
-  } = useTeamStore()
+  const { toast } = useToast()
+  const user = useAuthStore((state) => state.user)
+
+  const { data: currentTenant, isLoading: isLoadingTenant } =
+    useCurrentTenant()
+  const { data: membersPage, isLoading: isLoadingMembers } = useTenantMembers({
+    page: 1,
+    pageSize: 100,
+  })
+  const updateStatusMutation = useUpdateTenantMemberStatus()
 
   const [searchQuery, setSearchQuery] = useState("")
-  const [statusFilter, setStatusFilter] = useState<MemberStatus | "all">("all")
+  const [statusFilter, setStatusFilter] = useState<TeamMemberStatus | "all">(
+    "all"
+  )
+  const [isInviteModalOpen, setIsInviteModalOpen] = useState(false)
+  const [editingMember, setEditingMember] = useState<TeamMember | null>(null)
+  const [isLimitDialogOpen, setIsLimitDialogOpen] = useState(false)
+  const [pendingStatusMemberId, setPendingStatusMemberId] = useState<
+    string | null
+  >(null)
 
-  // Uso do plano e capacidade
+  const tenantMembers = useMemo<TeamMember[]>(() => {
+    return (membersPage?.items ?? []).map(mapApiMember)
+  }, [membersPage?.items])
+
   const planUsage = useMemo(() => {
-    const usage = getPlanUsage()
-    const percentage = Math.min(
-      100,
-      Math.round((usage.usedLicenses / usage.maxLicenses) * 100)
-    )
-    const isAtLimit = usage.usedLicenses >= usage.maxLicenses
-    const isNearLimit = percentage >= 80
+    const entitlement = currentTenant?.entitlement
+    const usage = currentTenant?.usage
+    const maxLicenses = entitlement?.maxTeamLicenses ?? 5
+    const usedLicenses =
+      usage?.occupiedTeamSeatsCount ??
+      tenantMembers.filter(
+        (m) => m.status === "active" || m.status === "invite_sent"
+      ).length
+    const availableLicenses =
+      usage?.availableTeamSeats ?? Math.max(0, maxLicenses - usedLicenses)
+    const planName = entitlement?.planName || user?.plano || "Plano Atual"
+    const percentage =
+      maxLicenses > 0
+        ? Math.min(100, Math.round((usedLicenses / maxLicenses) * 100))
+        : 100
+    const isAtLimit = usedLicenses >= maxLicenses
+    const isNearLimit = !isAtLimit && percentage >= 80
 
     return {
-      ...usage,
+      usedLicenses,
+      maxLicenses,
+      availableLicenses,
+      planName,
       percentage,
       isAtLimit,
       isNearLimit,
     }
-  }, [members, getPlanUsage])
+  }, [currentTenant, tenantMembers, user?.plano])
 
-  // Filtragem combinada
   const filteredMembers = useMemo(() => {
-    return members.filter((m) => {
-      // Filtro de status
-      if (statusFilter !== "all" && m.status !== statusFilter) {
+    return tenantMembers.filter((member) => {
+      if (statusFilter !== "all" && member.status !== statusFilter) {
         return false
       }
 
-      // Busca textual
       if (searchQuery.trim() !== "") {
         const query = searchQuery.toLowerCase()
-        const matchesName = m.name.toLowerCase().includes(query)
-        const matchesEmail = m.email.toLowerCase().includes(query)
-        const matchesPhone = m.phone.includes(query)
-        const matchesRole = m.role.toLowerCase().includes(query)
+        const accountLabel =
+          TEAM_ACCOUNT_TYPE_CONFIG[member.accountType]?.label.toLowerCase() ||
+          ""
+        const matchesName = member.name.toLowerCase().includes(query)
+        const matchesEmail = member.email.toLowerCase().includes(query)
+        const matchesRole = accountLabel.includes(query)
+        const matchesSpecialty =
+          member.specialty?.toLowerCase().includes(query) || false
 
-        if (!matchesName && !matchesEmail && !matchesPhone && !matchesRole) {
+        if (
+          !matchesName &&
+          !matchesEmail &&
+          !matchesRole &&
+          !matchesSpecialty
+        ) {
           return false
         }
       }
 
       return true
     })
-  }, [members, statusFilter, searchQuery])
+  }, [tenantMembers, statusFilter, searchQuery])
 
-  // Contagens por status
-  const statusCounts = useMemo(() => {
-    return {
-      all: members.length,
-      active: members.filter((m) => m.status === "active").length,
-      pending_invite: members.filter((m) => m.status === "pending_invite").length,
-      inactive: members.filter((m) => m.status === "inactive").length,
+  const statusCounts = useMemo(
+    () => ({
+      all: tenantMembers.length,
+      invite_sent: tenantMembers.filter((m) => m.status === "invite_sent")
+        .length,
+      active: tenantMembers.filter((m) => m.status === "active").length,
+      inactive: tenantMembers.filter((m) => m.status === "inactive").length,
+      revoked: tenantMembers.filter((m) => m.status === "revoked").length,
+    }),
+    [tenantMembers]
+  )
+
+  const openInviteModal = () => {
+    if (planUsage.isAtLimit) {
+      setIsLimitDialogOpen(true)
+      return
     }
-  }, [members])
+    setEditingMember(null)
+    setIsInviteModalOpen(true)
+  }
+
+  const openEditModal = (member: TeamMember) => {
+    setEditingMember(member)
+    setIsInviteModalOpen(true)
+  }
+
+  const closeModals = () => {
+    setIsInviteModalOpen(false)
+    setEditingMember(null)
+    setIsLimitDialogOpen(false)
+  }
+
+  const changeMemberStatus = async (
+    member: TeamMember,
+    nextStatus: ApiTeamMemberStatus
+  ) => {
+    setPendingStatusMemberId(member.id)
+    try {
+      await updateStatusMutation.mutateAsync({
+        membershipId: member.id,
+        data: { status: nextStatus },
+      })
+      toast({
+        title: "Status do membro atualizado",
+        description: `${member.name} agora está com status "${nextStatus}".`,
+      })
+    } catch (error) {
+      toast({
+        variant: "destructive",
+        title: "Não foi possível alterar o status",
+        description: getApiErrorMessage(error),
+      })
+    } finally {
+      setPendingStatusMemberId(null)
+    }
+  }
 
   const clearFilters = () => {
     setSearchQuery("")
@@ -82,24 +187,23 @@ export function useTeamMembers() {
 
   return {
     members: filteredMembers,
-    allMembers: members,
+    allMembers: tenantMembers,
     planUsage,
+    isSoloTenant: currentTenant?.tenantType === "solo",
     searchQuery,
     setSearchQuery,
     statusFilter,
     setStatusFilter,
     statusCounts,
+    isLoading: (isLoadingMembers || isLoadingTenant) && !membersPage,
     isInviteModalOpen,
-    isLimitDialogOpen,
     editingMember,
-    notification,
+    isLimitDialogOpen,
+    pendingStatusMemberId,
     openInviteModal,
     openEditModal,
     closeModals,
-    deleteMember,
-    toggleMemberStatus,
-    resendInvite,
+    changeMemberStatus,
     clearFilters,
-    dismissNotification: () => setNotification(null),
   }
 }

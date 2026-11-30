@@ -1,168 +1,398 @@
 import { create } from "zustand"
-import { persist, createJSONStorage } from "zustand/middleware"
-import type { AuthCredentials, AuthState, User, UserRole } from "@/types/auth"
-import { useProjectsStore } from "./projectsStore"
-import { useMeasurementsStore } from "./measurementsStore"
+import {
+  fetchApi,
+  registerAccessTokenRefreshedHandler,
+  registerSessionExpiredHandler,
+} from "@/lib/fetchApi"
+import { queryClient } from "@/lib/queryClient"
+import {
+  clearAllSessionData,
+  getSessionData,
+  hydrateSecureStorage,
+  removeSessionData,
+  setSessionData,
+} from "@/lib/secureStorage"
+import type { User } from "@/types/auth"
+import type {
+  CurrentTenantResponse,
+  UserProfileResponse,
+  WorkspaceSummaryResponse,
+} from "@/types/api"
 
-function createMockSignatureSvg(signerLabel: string): string {
-  const safeLabel = signerLabel.replace(/[<>&"']/g, "")
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 76" width="280" height="76"><path d="M18 50 C34 18, 48 14, 52 42 C56 58, 70 22, 88 28 C100 32, 94 50, 110 44 C124 39, 136 20, 150 36 C160 47, 178 24, 200 32 C216 38, 234 26, 258 30" fill="none" stroke="#0f172a" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M24 58 Q138 46 252 53" fill="none" stroke="#1e293b" stroke-width="1.2" stroke-linecap="round" opacity="0.65"/><text x="140" y="70" text-anchor="middle" font-family="Georgia, serif" font-style="italic" font-size="10.5" fill="#475569">${safeLabel}</text></svg>`
-  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`
+interface AuthTokensPayload {
+  accessToken: string
+  refreshToken: string
 }
 
-export const MOCK_USERS_BY_ROLE: Record<Exclude<UserRole, "MASTER">, User> = {
-  MANAGER: {
-    id: "usr_manager_001",
-    name: "Carlos Mendes",
-    email: "carlos.mendes@medipro.com.br",
-    avatarUrl:
-      "https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=150&auto=format&fit=crop&q=80",
-    role: "MANAGER",
-    tenantId: "tenant_01",
-    plano: "Plano Pro",
-    signatureName: "Carlos Mendes",
-    signatureUrl: createMockSignatureSvg("Carlos Mendes"),
-  },
-  PROJECT_SUPERVISOR: {
-    id: "usr_supervisor_001",
-    name: "Marcos Oliveira",
-    email: "marcos.oliveira@medipro.com.br",
-    avatarUrl:
-      "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=150&auto=format&fit=crop&q=80",
-    role: "PROJECT_SUPERVISOR",
-    tenantId: "tenant_01",
-    plano: "Plano Pro",
-    signatureName: "Marcos Oliveira",
-    signatureUrl: createMockSignatureSvg("Marcos Oliveira"),
-  },
-  MEMBER: {
-    id: "usr_member_001",
-    name: "Lucas Ferraz",
-    email: "lucas.ferraz@medipro.com.br",
-    avatarUrl:
-      "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80",
-    role: "MEMBER",
-    tenantId: "tenant_01",
-    plano: "Plano Pro",
-    signatureName: "Lucas Ferraz",
-    signatureUrl: createMockSignatureSvg("Lucas Ferraz"),
-  },
-  SOLO: {
-    id: "usr_solo_001",
-    name: "João Autônomo",
-    email: "joao.silva@autonomo.com.br",
-    avatarUrl:
-      "https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?w=150&auto=format&fit=crop&q=80",
-    role: "SOLO",
-    tenantId: "tenant_solo_01",
-    plano: "Plano Básico",
-    signatureName: "João Autônomo",
-    signatureUrl: createMockSignatureSvg("João Autônomo"),
-  },
+interface AuthStoreState {
+  isHydrated: boolean
+  isBootstrapping: boolean
+  isAuthenticated: boolean
+  accessToken: string | null
+  authProfile: UserProfileResponse | null
+  workspaces: WorkspaceSummaryResponse[]
+  activeWorkspace: WorkspaceSummaryResponse | null
+  activeTenantId: string | null
+  user: User | null
+
+  bootstrapSession: () => Promise<void>
+  completeAuthentication: (
+    tokens: AuthTokensPayload
+  ) => Promise<WorkspaceSummaryResponse | null>
+  selectWorkspace: (
+    tenantId: string
+  ) => Promise<WorkspaceSummaryResponse | null>
+  refreshWorkspaces: () => Promise<WorkspaceSummaryResponse[]>
+  refreshCurrentWorkspaceDetails: () => Promise<void>
+  syncAccessToken: (accessToken: string | null) => void
+  syncUserPatch: (patch: Partial<User>) => void
+  clearSession: () => void
+  logout: () => Promise<void>
 }
 
-const DEFAULT_MOCK_USER = MOCK_USERS_BY_ROLE.MANAGER
+let bootstrapPromise: Promise<void> | null = null
 
-export const useAuthStore = create<AuthState>()(
-  persist(
-    (set, get) => ({
-      user: null,
-      customUsersByRole: {},
-      isAuthenticated: false,
-      isLoading: false,
-      error: null,
+function mapUserFromContext(
+  profile: UserProfileResponse,
+  workspace: WorkspaceSummaryResponse,
+  tenantDetail?: CurrentTenantResponse | null
+): User {
+  const effectiveRole = profile.isMaster ? "MASTER" : workspace.effectiveRole
+  return {
+    id: profile.id,
+    membershipId: workspace.membershipId,
+    name: profile.fullName,
+    email: profile.email,
+    phone: profile.phone ?? undefined,
+    role: effectiveRole,
+    tenantId: workspace.tenantId,
+    tenantType: tenantDetail?.tenantType ?? workspace.tenantType,
+    companyName:
+      tenantDetail?.settings?.companyName ||
+      workspace.companyName ||
+      workspace.name,
+    plano:
+      tenantDetail?.entitlement?.planName ||
+      workspace.planName ||
+      undefined,
+    signatureUrl: tenantDetail?.settings?.signatureUrl || undefined,
+    signatureName: tenantDetail?.settings?.signerName || undefined,
+    mfaEnabled: profile.mfaEnabled,
+    emailVerified: profile.emailVerified,
+    isMaster: profile.isMaster,
+  }
+}
 
-      login: async ({ email }: AuthCredentials) => {
-        set({ isLoading: true, error: null })
-        try {
-          await new Promise((resolve) => setTimeout(resolve, 400))
-
-          const formattedEmail = email.trim() || DEFAULT_MOCK_USER.email
-          const extractedName = formattedEmail.includes("@")
-            ? formattedEmail
-                .split("@")[0]
-                .replace(/[._-]/g, " ")
-                .replace(/\b\w/g, (l) => l.toUpperCase())
-            : DEFAULT_MOCK_USER.name
-
-          const savedManager = get().customUsersByRole?.MANAGER
-          const baseUser = savedManager || DEFAULT_MOCK_USER
-          const resolvedName = savedManager?.name || extractedName || DEFAULT_MOCK_USER.name
-
-          const authenticatedUser: User = {
-            ...baseUser,
-            name: resolvedName,
-            email: formattedEmail,
-            signatureName: baseUser.signatureName || resolvedName,
-            signatureUrl: baseUser.signatureUrl || createMockSignatureSvg(resolvedName),
-          }
-
-          useProjectsStore.getState().ensureSeedData()
-          useMeasurementsStore.getState().ensureSeedData()
-
-          set({
-            user: authenticatedUser,
-            isAuthenticated: true,
-            isLoading: false,
-            error: null,
-          })
-          return true
-        } catch {
-          set({
-            error: "Falha ao realizar login. Tente novamente.",
-            isLoading: false,
-          })
-          return false
-        }
-      },
-
-      loginAsMockRole: (role) => {
-        const customSaved = get().customUsersByRole?.[role]
-        const mockUser = customSaved
-          ? { ...MOCK_USERS_BY_ROLE[role], ...customSaved }
-          : MOCK_USERS_BY_ROLE[role]
-        useProjectsStore.getState().ensureSeedData()
-        useMeasurementsStore.getState().ensureSeedData()
-
-        set({
-          user: mockUser,
-          isAuthenticated: true,
-          isLoading: false,
-          error: null,
-        })
-      },
-
-      updateProfile: (data) => {
-        set((state) => {
-          if (!state.user) return state
-          const updatedUser: User = { ...state.user, ...data }
-          return {
-            user: updatedUser,
-            customUsersByRole: {
-              ...(state.customUsersByRole || {}),
-              [updatedUser.role]: updatedUser,
-            },
-          }
-        })
-      },
-
-      logout: () => {
-        set({
-          user: null,
-          isAuthenticated: false,
-          isLoading: false,
-          error: null,
-        })
-      },
+async function fetchAuthAndWorkspaces(): Promise<{
+  profile: UserProfileResponse
+  workspaces: WorkspaceSummaryResponse[]
+}> {
+  const [profile, workspaces] = await Promise.all([
+    fetchApi<UserProfileResponse>({
+      endpoint: "/api/auth/me",
+      isAuthApi: true,
     }),
-    {
-      name: "@medipro:auth-state-v2",
-      storage: createJSONStorage(() => localStorage),
-      partialize: (state) => ({
-        user: state.user,
-        customUsersByRole: state.customUsersByRole,
-        isAuthenticated: state.isAuthenticated,
-      }),
+    fetchApi<WorkspaceSummaryResponse[]>({
+      endpoint: "/api/tenancy/workspaces",
+    }),
+  ])
+
+  await setSessionData("userProfile", profile)
+  return { profile, workspaces }
+}
+
+async function loadTenantDetailSafe(
+  tenantId: string
+): Promise<CurrentTenantResponse | null> {
+  try {
+    return await fetchApi<CurrentTenantResponse>({
+      endpoint: "/api/tenancy/current",
+      tenantIdOverride: tenantId,
+    })
+  } catch {
+    return null
+  }
+}
+
+export const useAuthStore = create<AuthStoreState>()((set, get) => ({
+  isHydrated: false,
+  isBootstrapping: false,
+  isAuthenticated: false,
+  accessToken: null,
+  authProfile: null,
+  workspaces: [],
+  activeWorkspace: null,
+  activeTenantId: null,
+  user: null,
+
+  bootstrapSession: async () => {
+    if (bootstrapPromise) {
+      return bootstrapPromise
     }
-  )
-)
+
+    bootstrapPromise = (async () => {
+      try {
+        await hydrateSecureStorage()
+        const accessToken = getSessionData<string>("accessToken")
+        const refreshToken = getSessionData<string>("refreshToken")
+
+        if (!accessToken && !refreshToken) {
+          set({
+            isHydrated: true,
+            isBootstrapping: false,
+            isAuthenticated: false,
+            accessToken: null,
+            authProfile: null,
+            workspaces: [],
+            activeWorkspace: null,
+            activeTenantId: null,
+            user: null,
+          })
+          return
+        }
+
+        set({ isBootstrapping: true })
+
+        const { profile, workspaces } = await fetchAuthAndWorkspaces()
+        const resolvedAccessToken =
+          getSessionData<string>("accessToken") ?? accessToken ?? null
+        const savedTenantId = getSessionData<string>("activeTenantId")
+
+        let resolvedWorkspace: WorkspaceSummaryResponse | null = null
+        if (savedTenantId) {
+          resolvedWorkspace =
+            workspaces.find((ws) => ws.tenantId === savedTenantId) ?? null
+        }
+
+        if (!resolvedWorkspace && workspaces.length === 1) {
+          resolvedWorkspace = workspaces[0]
+        }
+
+        if (resolvedWorkspace) {
+          await setSessionData("activeTenantId", resolvedWorkspace.tenantId)
+          const tenantDetail = await loadTenantDetailSafe(
+            resolvedWorkspace.tenantId
+          )
+          const mappedUser = mapUserFromContext(
+            profile,
+            resolvedWorkspace,
+            tenantDetail
+          )
+
+          set({
+            isHydrated: true,
+            isBootstrapping: false,
+            isAuthenticated: true,
+            accessToken: resolvedAccessToken,
+            authProfile: profile,
+            workspaces,
+            activeWorkspace: resolvedWorkspace,
+            activeTenantId: resolvedWorkspace.tenantId,
+            user: mappedUser,
+          })
+          return
+        }
+
+        removeSessionData("activeTenantId")
+        set({
+          isHydrated: true,
+          isBootstrapping: false,
+          isAuthenticated: true,
+          accessToken: resolvedAccessToken,
+          authProfile: profile,
+          workspaces,
+          activeWorkspace: null,
+          activeTenantId: null,
+          user: null,
+        })
+      } catch {
+        get().clearSession()
+      } finally {
+        set({ isHydrated: true, isBootstrapping: false })
+        bootstrapPromise = null
+      }
+    })()
+
+    return bootstrapPromise
+  },
+
+  completeAuthentication: async ({ accessToken, refreshToken }) => {
+    await Promise.all([
+      setSessionData("accessToken", accessToken),
+      setSessionData("refreshToken", refreshToken),
+    ])
+    removeSessionData("mfaChallenge")
+    removeSessionData("activeTenantId")
+    queryClient.clear()
+
+    const { profile, workspaces } = await fetchAuthAndWorkspaces()
+    const resolvedAccessToken =
+      getSessionData<string>("accessToken") ?? accessToken
+
+    if (workspaces.length === 1) {
+      const singleWorkspace = workspaces[0]
+      await setSessionData("activeTenantId", singleWorkspace.tenantId)
+      const tenantDetail = await loadTenantDetailSafe(singleWorkspace.tenantId)
+      const mappedUser = mapUserFromContext(
+        profile,
+        singleWorkspace,
+        tenantDetail
+      )
+
+      set({
+        isHydrated: true,
+        isBootstrapping: false,
+        isAuthenticated: true,
+        accessToken: resolvedAccessToken,
+        authProfile: profile,
+        workspaces,
+        activeWorkspace: singleWorkspace,
+        activeTenantId: singleWorkspace.tenantId,
+        user: mappedUser,
+      })
+      return singleWorkspace
+    }
+
+    set({
+      isHydrated: true,
+      isBootstrapping: false,
+      isAuthenticated: true,
+      accessToken: resolvedAccessToken,
+      authProfile: profile,
+      workspaces,
+      activeWorkspace: null,
+      activeTenantId: null,
+      user: null,
+    })
+    return null
+  },
+
+  selectWorkspace: async (tenantId: string) => {
+    const { authProfile, workspaces } = get()
+    const targetWorkspace =
+      workspaces.find((ws) => ws.tenantId === tenantId) ?? null
+    if (!targetWorkspace || !authProfile) {
+      return null
+    }
+
+    await setSessionData("activeTenantId", targetWorkspace.tenantId)
+    const tenantDetail = await loadTenantDetailSafe(targetWorkspace.tenantId)
+    const mappedUser = mapUserFromContext(
+      authProfile,
+      targetWorkspace,
+      tenantDetail
+    )
+
+    set({
+      activeWorkspace: targetWorkspace,
+      activeTenantId: targetWorkspace.tenantId,
+      user: mappedUser,
+    })
+
+    await queryClient.invalidateQueries()
+    return targetWorkspace
+  },
+
+  refreshWorkspaces: async () => {
+    const workspaces = await fetchApi<WorkspaceSummaryResponse[]>({
+      endpoint: "/api/tenancy/workspaces",
+    })
+    const { activeTenantId, authProfile } = get()
+    const updatedActive = activeTenantId
+      ? workspaces.find((ws) => ws.tenantId === activeTenantId) ?? null
+      : null
+
+    if (updatedActive && authProfile) {
+      const currentUser = get().user
+      set({
+        workspaces,
+        activeWorkspace: updatedActive,
+        user: currentUser
+          ? {
+              ...currentUser,
+              companyName:
+                updatedActive.companyName ||
+                updatedActive.name ||
+                currentUser.companyName,
+              plano: updatedActive.planName || currentUser.plano,
+            }
+          : null,
+      })
+    } else {
+      set({ workspaces })
+    }
+
+    return workspaces
+  },
+
+  refreshCurrentWorkspaceDetails: async () => {
+    const { activeTenantId, activeWorkspace, authProfile } = get()
+    if (!activeTenantId || !activeWorkspace || !authProfile) return
+
+    const tenantDetail = await loadTenantDetailSafe(activeTenantId)
+    if (!tenantDetail) return
+
+    const currentUser = get().user
+    set({
+      user: {
+        ...mapUserFromContext(authProfile, activeWorkspace, tenantDetail),
+        avatarUrl: currentUser?.avatarUrl,
+      },
+    })
+  },
+
+  syncAccessToken: (accessToken) => {
+    set({ accessToken })
+  },
+
+  syncUserPatch: (patch) => {
+    set((state) => ({
+      user: state.user ? { ...state.user, ...patch } : null,
+    }))
+  },
+
+  clearSession: () => {
+    clearAllSessionData()
+    queryClient.clear()
+    set({
+      isHydrated: true,
+      isBootstrapping: false,
+      isAuthenticated: false,
+      accessToken: null,
+      authProfile: null,
+      workspaces: [],
+      activeWorkspace: null,
+      activeTenantId: null,
+      user: null,
+    })
+  },
+
+  logout: async () => {
+    const refreshToken = getSessionData<string>("refreshToken")
+    try {
+      if (getSessionData<string>("accessToken")) {
+        await fetchApi({
+          endpoint: "/api/auth/logout",
+          method: "POST",
+          bodyData: {
+            refreshToken,
+            revokeAllSessions: false,
+          },
+          isAuthApi: true,
+        })
+      }
+    } catch {
+      // Falha de rede no logout não deve impedir limpeza local da sessão
+    } finally {
+      get().clearSession()
+    }
+  },
+}))
+
+registerSessionExpiredHandler(() => {
+  useAuthStore.getState().clearSession()
+})
+
+registerAccessTokenRefreshedHandler((newAccessToken) => {
+  useAuthStore.getState().syncAccessToken(newAccessToken)
+})

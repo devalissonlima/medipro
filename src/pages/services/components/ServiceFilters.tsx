@@ -1,12 +1,7 @@
-import { Search, X, LayoutGrid, List } from "lucide-react"
-import { Input } from "@/components/ui/input"
+import { LayoutGrid, List, Search, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import type {
-  CatalogItemType,
-  ServiceCategory,
-  ServiceViewMode,
-} from "@/types/service"
-import { SERVICE_CATEGORIES } from "@/types/service"
+import { Input } from "@/components/ui/input"
+import type { CatalogItemType, ServiceViewMode } from "@/types/service"
 
 const ITEM_TYPE_TABS: Array<{ value: CatalogItemType | "all"; label: string }> = [
   { value: "all", label: "Todos" },
@@ -17,15 +12,16 @@ const ITEM_TYPE_TABS: Array<{ value: CatalogItemType | "all"; label: string }> =
 
 interface ServiceFiltersProps {
   searchTerm: string
-  selectedCategory: ServiceCategory | "Todas"
+  selectedCategory: string
   selectedItemType: CatalogItemType | "all"
   viewMode: ServiceViewMode
+  categoriesList: string[]
   categoryCounts: Record<string, number>
   itemTypeCounts: Record<CatalogItemType | "all", number>
   totalCount: number
   filteredCount: number
   onSearchChange: (value: string) => void
-  onCategoryChange: (category: ServiceCategory | "Todas") => void
+  onCategoryChange: (category: string) => void
   onItemTypeChange: (itemType: CatalogItemType | "all") => void
   onViewModeChange: (mode: ServiceViewMode) => void
   onClearFilters: () => void
@@ -36,6 +32,7 @@ export function ServiceFilters({
   selectedCategory,
   selectedItemType,
   viewMode,
+  categoriesList,
   categoryCounts,
   itemTypeCounts,
   totalCount,
@@ -46,11 +43,6 @@ export function ServiceFilters({
   onViewModeChange,
   onClearFilters,
 }: ServiceFiltersProps) {
-  const categoriesList: (ServiceCategory | "Todas")[] = [
-    "Todas",
-    ...SERVICE_CATEGORIES,
-  ]
-
   const hasActiveFilters =
     searchTerm !== "" ||
     selectedCategory !== "Todas" ||
@@ -58,7 +50,6 @@ export function ServiceFilters({
 
   return (
     <div className="space-y-4">
-      {/* Abas Rápidas por Natureza da Composição */}
       <div className="flex flex-wrap items-center gap-2">
         {ITEM_TYPE_TABS.map((tab) => {
           const isSelected = selectedItemType === tab.value
@@ -91,7 +82,6 @@ export function ServiceFilters({
         })}
       </div>
 
-      {/* Search Bar & View Mode Toggle */}
       <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
         <div className="relative flex-1 max-w-md">
           <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400 pointer-events-none" />
@@ -115,10 +105,10 @@ export function ServiceFilters({
           )}
         </div>
 
-        {/* View Mode & Filter Reset */}
         <div className="flex items-center gap-2 justify-end">
           {hasActiveFilters && (
             <Button
+              type="button"
               variant="ghost"
               size="sm"
               onClick={onClearFilters}
@@ -163,7 +153,6 @@ export function ServiceFilters({
         </div>
       </div>
 
-      {/* Category Pills Bar */}
       <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
         {categoriesList.map((category) => {
           const isSelected = selectedCategory === category

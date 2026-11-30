@@ -1,28 +1,36 @@
-import React, { useState, useMemo } from "react"
-import { ChevronDown, ChevronRight, CalendarDays } from "lucide-react"
+import React, { useMemo, useState } from "react"
+import { CalendarDays, ChevronDown, ChevronRight } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { groupMeasurementsByDate } from "@/utils/dateGrouping"
-import type { Measurement } from "@/types/measurement"
 
-interface GroupedMeasurementsListProps {
-  measurements: Measurement[]
-  renderItem?: (measurement: Measurement) => React.ReactNode
-  renderGroupContent?: (items: Measurement[], groupId: string) => React.ReactNode
+interface DateGroupableMeasurement {
+  id: string
+  date?: string
+  referenceDate?: string
+  updatedAt?: string | null
+  createdAt: string
 }
 
-export const GroupedMeasurementsList: React.FC<GroupedMeasurementsListProps> = ({
+interface GroupedMeasurementsListProps<T extends DateGroupableMeasurement> {
+  measurements: T[]
+  renderItem?: (measurement: T) => React.ReactNode
+  renderGroupContent?: (items: T[], groupId: string) => React.ReactNode
+}
+
+export function GroupedMeasurementsList<T extends DateGroupableMeasurement>({
   measurements,
   renderItem,
   renderGroupContent,
-}) => {
+}: GroupedMeasurementsListProps<T>) {
   const groups = useMemo(
     () => groupMeasurementsByDate(measurements),
     [measurements]
   )
 
-  // Conjunto de IDs de grupos recolhidos (por padrão, todos iniciam expandidos = Set vazio)
-  const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set())
+  const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(
+    new Set()
+  )
 
   const toggleGroup = (groupId: string) => {
     setCollapsedGroups((prev) => {
@@ -48,7 +56,6 @@ export const GroupedMeasurementsList: React.FC<GroupedMeasurementsListProps> = (
 
         return (
           <div key={group.id} className="space-y-2">
-            {/* Cabeçalho Clicável Estilo Outlook */}
             <Button
               type="button"
               variant="unstyled"
@@ -79,7 +86,6 @@ export const GroupedMeasurementsList: React.FC<GroupedMeasurementsListProps> = (
               </Badge>
             </Button>
 
-            {/* Conteúdo do Grupo Expandido */}
             {!isCollapsed && (
               <div className="animate-in fade-in duration-150">
                 {renderGroupContent ? (

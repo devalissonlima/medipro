@@ -5,45 +5,41 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { TeamMemberRow } from "./TeamMemberRow"
+import type { ApiTeamMemberStatus } from "@/types/api"
 import type { TeamMember } from "@/types/team"
+import { TeamMemberRow } from "./TeamMemberRow"
 
 interface TeamTableProps {
   members: TeamMember[]
+  pendingStatusMemberId: string | null
   onEdit: (member: TeamMember) => void
-  onToggleStatus: (id: string) => void
-  onResendInvite: (id: string) => void
-  onDelete: (id: string) => void
+  onChangeStatus: (member: TeamMember, nextStatus: ApiTeamMemberStatus) => void
 }
 
 export function TeamTable({
   members,
+  pendingStatusMemberId,
   onEdit,
-  onToggleStatus,
-  onResendInvite,
-  onDelete,
+  onChangeStatus,
 }: TeamTableProps) {
   return (
-    <div className="rounded-xl border border-slate-200/90 bg-white overflow-hidden shadow-xs">
-      <Table>
+    <div className="rounded-xl border border-slate-200/90 bg-white overflow-x-auto shadow-2xs">
+      <Table className="min-w-[680px]">
         <TableHeader className="bg-slate-50/80">
           <TableRow className="border-b border-slate-200">
             <TableHead className="font-semibold text-slate-700 text-xs">
-              Colaborador
-            </TableHead>
-            <TableHead className="font-semibold text-slate-700 text-xs w-44">
-              Função / Cargo
+              Usuário
             </TableHead>
             <TableHead className="font-semibold text-slate-700 text-xs w-40">
-              Contato WhatsApp
+              Tipo de Conta
+            </TableHead>
+            <TableHead className="font-semibold text-slate-700 text-xs w-44 text-center">
+              Status do Acesso
+            </TableHead>
+            <TableHead className="font-semibold text-slate-700 text-xs w-40">
+              Data
             </TableHead>
             <TableHead className="font-semibold text-slate-700 text-xs w-36 text-right">
-              Produção (Mês)
-            </TableHead>
-            <TableHead className="font-semibold text-slate-700 text-xs w-36 text-center">
-              Status Acesso
-            </TableHead>
-            <TableHead className="font-semibold text-slate-700 text-xs w-32 text-center">
               Ações
             </TableHead>
           </TableRow>
@@ -54,10 +50,9 @@ export function TeamTable({
             <TeamMemberRow
               key={member.id}
               member={member}
+              isPendingStatus={pendingStatusMemberId === member.id}
               onEdit={onEdit}
-              onToggleStatus={onToggleStatus}
-              onResendInvite={onResendInvite}
-              onDelete={onDelete}
+              onChangeStatus={onChangeStatus}
             />
           ))}
         </TableBody>

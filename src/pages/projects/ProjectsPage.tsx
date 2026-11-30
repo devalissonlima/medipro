@@ -1,537 +1,500 @@
-import React, { useState } from "react"
-import { useNavigate, useParams, Navigate } from "react-router-dom"
+import React, { useEffect, useState } from "react"
+import { useNavigate, useParams } from "react-router-dom"
 import {
+  Building2,
+  Clock,
+  Folder,
+  FolderOpen,
+  FolderPlus,
+  Layers,
+  MoreVertical,
+  Pencil,
   Plus,
   Search,
-  Briefcase,
-  Folder,
-  FolderPlus,
-  FolderOpen,
-  X,
-  History,
-  ArrowLeft,
-  MoreHorizontal,
-  Pencil,
   Trash2,
-  Building2,
-  ArrowUpRight,
-  Check,
+  TrendingUp,
+  X,
 } from "lucide-react"
 import { PageContainer } from "@/components/shared/PageContainer"
 import { PageHeader } from "@/components/shared/PageHeader"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Badge } from "@/components/ui/badge"
+import { Card, CardContent } from "@/components/ui/card"
 import {
   Dialog,
   DialogContent,
-  DialogHeader,
-  DialogTitle,
   DialogDescription,
   DialogFooter,
+  DialogHeader,
+  DialogTitle,
 } from "@/components/ui/dialog"
 import {
   DropdownMenu,
-  DropdownMenuTrigger,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
+  DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { ProjectCard } from "./components/ProjectCard"
-import {
-  useProjects,
-  type EnrichedProject,
-  type EnrichedFolder,
-} from "./hooks/useProjects"
-import { getProjectUrl } from "@/utils/projectRoutes"
+import { Input } from "@/components/ui/input"
+import { Select } from "@/components/ui/select"
+import { Skeleton } from "@/components/ui/skeleton"
+import { useToast } from "@/components/ui/use-toast"
 import { PROJECT_STATUS_CONFIG, type ProjectStatus } from "@/types/project"
+import { formatCurrency } from "@/utils/calculations"
+import {
+  normalizeFolderColor,
+  type ProjectFolderColor,
+  type ProjectFolderView,
+  type ProjectView,
+} from "@/utils/projectMappers"
+import { getFolderUrl, getProjectUrl } from "@/utils/projectRoutes"
+import { ProjectCard } from "./components/ProjectCard"
+import { useProjects } from "./hooks/useProjects"
 
 const FOLDER_COLOR_STYLES: Record<
-  string,
-  { iconBg: string; iconText: string; dot: string; label: string }
+  ProjectFolderColor,
+  { bg: string; icon: string; border: string; badge: string }
 > = {
   amber: {
-    iconBg: "bg-amber-500/10 border-amber-500/20",
-    iconText: "text-amber-600",
-    dot: "bg-amber-500",
-    label: "Âmbar",
+    bg: "bg-amber-50/70 hover:bg-amber-50",
+    icon: "text-amber-600 bg-amber-100",
+    border: "border-amber-200/80 hover:border-amber-300",
+    badge: "bg-amber-100 text-amber-800",
   },
   blue: {
-    iconBg: "bg-blue-500/10 border-blue-500/20",
-    iconText: "text-blue-600",
-    dot: "bg-blue-500",
-    label: "Azul",
+    bg: "bg-blue-50/70 hover:bg-blue-50",
+    icon: "text-blue-600 bg-blue-100",
+    border: "border-blue-200/80 hover:border-blue-300",
+    badge: "bg-blue-100 text-blue-800",
   },
   emerald: {
-    iconBg: "bg-emerald-500/10 border-emerald-500/20",
-    iconText: "text-emerald-600",
-    dot: "bg-emerald-500",
-    label: "Verde",
+    bg: "bg-emerald-50/70 hover:bg-emerald-50",
+    icon: "text-emerald-600 bg-emerald-100",
+    border: "border-emerald-200/80 hover:border-emerald-300",
+    badge: "bg-emerald-100 text-emerald-800",
   },
   purple: {
-    iconBg: "bg-purple-500/10 border-purple-500/20",
-    iconText: "text-purple-600",
-    dot: "bg-purple-500",
-    label: "Roxo",
+    bg: "bg-purple-50/70 hover:bg-purple-50",
+    icon: "text-purple-600 bg-purple-100",
+    border: "border-purple-200/80 hover:border-purple-300",
+    badge: "bg-purple-100 text-purple-800",
   },
   slate: {
-    iconBg: "bg-slate-500/10 border-slate-500/20",
-    iconText: "text-slate-600",
-    dot: "bg-slate-500",
-    label: "Cinza",
+    bg: "bg-slate-50/80 hover:bg-slate-100/70",
+    icon: "text-slate-600 bg-slate-200/70",
+    border: "border-slate-200 hover:border-slate-300",
+    badge: "bg-slate-200 text-slate-700",
   },
 }
 
-export const ProjectsPage: React.FC = () => {
+const FOLDER_COLOR_OPTIONS: {
+  id: ProjectFolderColor
+  label: string
+  dotClass: string
+}[] = [
+  { id: "amber", label: "Âmbar", dotClass: "bg-amber-500" },
+  { id: "blue", label: "Azul", dotClass: "bg-blue-500" },
+  { id: "emerald", label: "Esmeralda", dotClass: "bg-emerald-500" },
+  { id: "purple", label: "Roxo", dotClass: "bg-purple-500" },
+  { id: "slate", label: "Grafite", dotClass: "bg-slate-500" },
+]
+
+export function ProjectsPage() {
   const navigate = useNavigate()
-  const { folderId: routeFolderId } = useParams<{ folderId?: string }>()
+  const { toast } = useToast()
+  const { folderId: urlFolderId } = useParams<{ folderId?: string }>()
 
   const {
-    projects,
+    visibleProjects,
+    filteredProjects,
     recentProjects,
     folders,
     selectedFolderId,
-    selectedFolder,
-    matchedDirectProject,
     setSelectedFolderId,
     searchQuery,
     setSearchQuery,
     statusFilter,
     setStatusFilter,
-    canCreateProject,
+    statusCounts,
+    totalBudgetVolume,
+    canManageProjects,
     canManageFolders,
+    canViewCommercial,
+    isLoading,
+    isMutatingFolder,
+    isMovingProject,
     isSolo,
     isMember,
+    isSupervisor,
     createFolder,
-    renameFolder,
+    updateFolder,
     deleteFolder,
     moveProjectToFolder,
-  } = useProjects(routeFolderId)
+  } = useProjects(urlFolderId || null)
 
-  // Estados para modais de pasta
   const [isFolderModalOpen, setIsFolderModalOpen] = useState(false)
-  const [editingFolder, setEditingFolder] = useState<EnrichedFolder | null>(null)
-  const [folderNameInput, setFolderNameInput] = useState("")
-  const [folderColorInput, setFolderColorInput] = useState("amber")
-
-  const [deletingFolder, setDeletingFolder] = useState<EnrichedFolder | null>(
+  const [editingFolder, setEditingFolder] = useState<ProjectFolderView | null>(
     null
   )
+  const [folderName, setFolderName] = useState("")
+  const [folderColor, setFolderColor] = useState<ProjectFolderColor>("amber")
 
-  // Estado para modal de mover projeto para pasta
-  const [movingProject, setMovingProject] = useState<EnrichedProject | null>(
-    null
-  )
+  const [deletingFolderTarget, setDeletingFolderTarget] =
+    useState<ProjectFolderView | null>(null)
+
+  const [movingProject, setMovingProject] = useState<ProjectView | null>(null)
   const [targetFolderId, setTargetFolderId] = useState<string>("")
 
-  // Redirecionamento retrocompatível caso /projetos/:folderId receba um ID direto de projeto
-  if (matchedDirectProject) {
-    return (
-      <Navigate to={getProjectUrl(matchedDirectProject, "dashboard")} replace />
-    )
-  }
-
-  // Se houver um routeFolderId na URL que não existe mais nas pastas, volta para /projetos
-  if (routeFolderId && !selectedFolder) {
-    return <Navigate to="/projetos" replace />
-  }
-
-  const statusTabs: { label: string; value: ProjectStatus | "all" }[] = [
-    { label: "Todos", value: "all" },
-    { label: "Em andamento", value: "active" },
-    { label: "Pausados", value: "paused" },
-    { label: "Concluídos", value: "completed" },
-  ]
-
-  const openCreateFolderModal = () => {
-    setEditingFolder(null)
-    setFolderNameInput("")
-    setFolderColorInput("amber")
-    setIsFolderModalOpen(true)
-  }
-
-  const openRenameFolderModal = (folder: EnrichedFolder) => {
-    setEditingFolder(folder)
-    setFolderNameInput(folder.name)
-    setFolderColorInput(folder.color || "amber")
-    setIsFolderModalOpen(true)
-  }
-
-  const handleSaveFolder = (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!folderNameInput.trim()) return
-
-    if (editingFolder) {
-      renameFolder(editingFolder.id, folderNameInput.trim(), folderColorInput)
-    } else {
-      createFolder(folderNameInput.trim(), folderColorInput)
+  useEffect(() => {
+    const nextFolder = urlFolderId || null
+    if (
+      !isLoading &&
+      nextFolder &&
+      nextFolder !== "unassigned" &&
+      !folders.some((f) => f.id === nextFolder)
+    ) {
+      navigate("/projetos", { replace: true })
+      return
     }
-    setIsFolderModalOpen(false)
+    setSelectedFolderId(nextFolder)
+  }, [urlFolderId, folders, isLoading, navigate, setSelectedFolderId])
+
+  const openFolderRoute = (folderId: string | null) => {
+    setSelectedFolderId(folderId)
+    if (folderId) {
+      navigate(getFolderUrl(folderId))
+    } else {
+      navigate("/projetos")
+    }
+  }
+
+  const openNewFolderModal = () => {
     setEditingFolder(null)
-    setFolderNameInput("")
+    setFolderName("")
+    setFolderColor("amber")
+    setIsFolderModalOpen(true)
   }
 
-  const handleConfirmDeleteFolder = () => {
-    if (!deletingFolder) return
-    deleteFolder(deletingFolder.id)
-    setDeletingFolder(null)
+  const openEditFolderModal = (folder: ProjectFolderView) => {
+    setEditingFolder(folder)
+    setFolderName(folder.name)
+    setFolderColor(normalizeFolderColor(folder.color))
+    setIsFolderModalOpen(true)
   }
 
-  const openMoveModal = (project: EnrichedProject) => {
+  const handleSaveFolder = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!folderName.trim()) {
+      toast({
+        variant: "destructive",
+        title: "Nome obrigatório",
+        description: "Informe o nome da pasta antes de salvar.",
+      })
+      return
+    }
+
+    const success = editingFolder
+      ? await updateFolder(editingFolder.id, folderName.trim(), folderColor)
+      : await createFolder(folderName.trim(), folderColor)
+
+    if (success) {
+      setIsFolderModalOpen(false)
+    }
+  }
+
+  const handleConfirmDeleteFolder = async () => {
+    if (!deletingFolderTarget) return
+    const deletingId = deletingFolderTarget.id
+    const success = await deleteFolder(deletingId)
+    if (success) {
+      setDeletingFolderTarget(null)
+      if (urlFolderId === deletingId) {
+        navigate("/projetos", { replace: true })
+      }
+    }
+  }
+
+  const openMoveModal = (project: ProjectView) => {
     setMovingProject(project)
     setTargetFolderId(project.folderId || "")
   }
 
-  const handleConfirmMoveProject = () => {
+  const handleConfirmMove = async () => {
     if (!movingProject) return
-    moveProjectToFolder(movingProject.id, targetFolderId || null)
-    setMovingProject(null)
+    const success = await moveProjectToFolder(
+      movingProject.id,
+      targetFolderId || null
+    )
+    if (success) {
+      setMovingProject(null)
+    }
   }
 
-  const isSearching = searchQuery.trim() !== ""
+  const statusTabs: { value: ProjectStatus | "all"; label: string }[] = [
+    { value: "all", label: "Todos" },
+    { value: "active", label: "Em Andamento" },
+    { value: "planning", label: "Planejamento" },
+    { value: "paused", label: "Pausados" },
+    { value: "completed", label: "Concluídos" },
+  ]
+
+  const currentFolder =
+    selectedFolderId && selectedFolderId !== "unassigned"
+      ? folders.find((f) => f.id === selectedFolderId)
+      : null
 
   return (
     <PageContainer className="space-y-6 pb-20">
-      {/* CABEÇALHO DINÂMICO: Na raiz exibe "Projetos & Obras"; dentro da pasta exibe apenas o Nome da Pasta */}
-      {!selectedFolder ? (
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <PageHeader
-            title={isMember ? "Meus Projetos" : "Projetos & Obras"}
-            description={
-              isMember
-                ? "Obras e projetos onde você está alocado trabalhando no momento."
-                : "Gerencie seus projetos em pastas, acompanhe medições vinculadas e controle a equipe alocada em cada obra."
-            }
-          />
-
-          <div className="flex items-center gap-2 shrink-0">
-            {canManageFolders && (
-              <Button
-                type="button"
-                variant="outline"
-                onClick={openCreateFolderModal}
-                className="gap-1.5 border-slate-300 text-slate-700 hover:bg-slate-100 text-xs font-semibold h-10"
-              >
-                <FolderPlus className="h-4 w-4 text-amber-600" />
-                <span>+ Nova Pasta</span>
-              </Button>
-            )}
-
-            {canCreateProject && (
-              <Button
-                onClick={() => navigate("/projetos/novo")}
-                className="gap-2 bg-slate-900 hover:bg-slate-800 text-white font-semibold shrink-0 shadow-xs text-xs h-10"
-              >
-                <Plus className="h-4 w-4 text-amber-400" />
-                <span>+ Novo Projeto</span>
-              </Button>
-            )}
-          </div>
-        </div>
-      ) : (
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 rounded-xl border border-slate-200/90 bg-white p-5 shadow-2xs">
-          <div className="flex items-center gap-3.5 min-w-0">
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              onClick={() => setSelectedFolderId(null)}
-              className="h-9 w-9 shrink-0 border-slate-300 text-slate-600 hover:text-slate-900"
-              title="Voltar para Todos os Projetos"
-            >
-              <ArrowLeft className="h-4 w-4" />
-            </Button>
-
-            <div
-              className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border ${
-                (
-                  FOLDER_COLOR_STYLES[selectedFolder.color || "amber"] ||
-                  FOLDER_COLOR_STYLES.amber
-                ).iconBg
-              } ${
-                (
-                  FOLDER_COLOR_STYLES[selectedFolder.color || "amber"] ||
-                  FOLDER_COLOR_STYLES.amber
-                ).iconText
-              }`}
-            >
-              <FolderOpen className="h-5 w-5" />
-            </div>
-
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2.5">
-                <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 truncate">
-                  {selectedFolder.name}
-                </h1>
-                <Badge
+      <PageHeader
+        title="Projetos & Obras"
+        description={
+          isMember
+            ? "Acesse os projetos nos quais você está alocado e acompanhe as medições enviadas."
+            : isSupervisor
+              ? "Gerencie a equipe de campo, acompanhe o andamento do escopo e aprove as medições dos projetos sob sua supervisão."
+              : "Organize suas obras por pastas, acompanhe o andamento financeiro e controle equipes e medições."
+        }
+        actions={
+          (canManageFolders || canManageProjects) && (
+            <div className="flex flex-wrap items-center gap-2">
+              {canManageFolders && (
+                <Button
+                  type="button"
                   variant="outline"
-                  className="bg-slate-50 text-slate-600 border-slate-200 text-xs font-semibold"
+                  onClick={openNewFolderModal}
+                  className="h-9 gap-2 border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50"
                 >
-                  {selectedFolder.projectsCount}{" "}
-                  {selectedFolder.projectsCount === 1 ? "projeto" : "projetos"}
-                </Badge>
+                  <FolderPlus className="h-4 w-4 text-amber-600" />
+                  <span>Nova Pasta</span>
+                </Button>
+              )}
+              {canManageProjects && (
+                <Button
+                  type="button"
+                  onClick={() => navigate("/projetos/novo")}
+                  className="h-9 gap-2 bg-slate-900 text-xs font-semibold text-white hover:bg-slate-800 shadow-xs"
+                >
+                  <Plus className="h-4 w-4 text-amber-400" />
+                  <span>Novo Projeto / Obra</span>
+                </Button>
+              )}
+            </div>
+          )
+        }
+      />
+
+      <div
+        className={`grid grid-cols-1 gap-4 ${
+          canViewCommercial ? "sm:grid-cols-3" : "sm:grid-cols-2"
+        }`}
+      >
+        <Card className="border-slate-200/90 bg-white shadow-2xs">
+          <CardContent className="p-4 flex items-center justify-between">
+            <div className="space-y-1">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                Projetos Ativos
+              </span>
+              {isLoading ? (
+                <Skeleton className="h-7 w-12" />
+              ) : (
+                <p className="text-2xl font-black text-slate-900 font-mono">
+                  {statusCounts.active}
+                </p>
+              )}
+              <span className="text-[11px] text-slate-500 block">
+                {statusCounts.all} no total
+              </span>
+            </div>
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-500/10 text-amber-600">
+              <Building2 className="h-5 w-5" />
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="border-slate-200/90 bg-white shadow-2xs">
+          <CardContent className="p-4 flex items-center justify-between">
+            <div className="space-y-1">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                Em Planejamento / Pausados
+              </span>
+              {isLoading ? (
+                <Skeleton className="h-7 w-12" />
+              ) : (
+                <p className="text-2xl font-black text-slate-900 font-mono">
+                  {statusCounts.planning + statusCounts.paused}
+                </p>
+              )}
+              <span className="text-[11px] text-slate-500 block">
+                {statusCounts.completed} concluídos
+              </span>
+            </div>
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-500/10 text-blue-600">
+              <Layers className="h-5 w-5" />
+            </div>
+          </CardContent>
+        </Card>
+
+        {canViewCommercial && (
+          <Card className="border-slate-200/90 bg-white shadow-2xs">
+            <CardContent className="p-4 flex items-center justify-between">
+              <div className="space-y-1">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  Volume Contratado
+                </span>
+                {isLoading ? (
+                  <Skeleton className="h-7 w-28" />
+                ) : (
+                  <p className="text-2xl font-black text-slate-900 font-mono">
+                    {formatCurrency(totalBudgetVolume)}
+                  </p>
+                )}
+                <span className="text-[11px] text-emerald-700 font-medium block">
+                  Escopo total das obras
+                </span>
               </div>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {canManageFolders && (
-              <>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => openRenameFolderModal(selectedFolder)}
-                  className="h-9 text-xs border-slate-300 text-slate-700 hover:bg-slate-100 gap-1.5"
-                >
-                  <Pencil className="h-3.5 w-3.5 text-amber-600" />
-                  <span>Renomear</span>
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setDeletingFolder(selectedFolder)}
-                  className="h-9 text-xs border-rose-200 text-rose-600 hover:bg-rose-50 gap-1.5"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  <span>Excluir Pasta</span>
-                </Button>
-              </>
-            )}
-
-            {canCreateProject && (
-              <Button
-                onClick={() =>
-                  navigate(`/projetos/novo?folderId=${selectedFolder.id}`)
-                }
-                className="gap-2 bg-slate-900 hover:bg-slate-800 text-white font-semibold shrink-0 shadow-xs text-xs h-9"
-              >
-                <Plus className="h-4 w-4 text-amber-400" />
-                <span>+ Novo Projeto</span>
-              </Button>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* 1. FAIXA DE ACESSADOS RECENTEMENTE (ÚLTIMOS 5) */}
-      {recentProjects.length > 0 && !selectedFolder && !isSearching && (
-        <div className="rounded-xl border border-slate-200/90 bg-white p-4 shadow-2xs space-y-3">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <History className="h-4 w-4 text-amber-600" />
-              <h2 className="text-xs font-bold uppercase tracking-wider text-slate-700">
-                Acessados Recentemente (Últimos {recentProjects.length})
-              </h2>
-            </div>
-            <span className="text-[11px] text-slate-400 hidden sm:inline">
-              Acesso rápido em 1 clique
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2.5">
-            {recentProjects.map((proj) => {
-              const statusInfo = PROJECT_STATUS_CONFIG[proj.status]
-              return (
-                <Button
-                  key={proj.id}
-                  type="button"
-                  variant="unstyled"
-                  size="auto"
-                  onClick={() => navigate(getProjectUrl(proj, "dashboard"))}
-                  className="group flex flex-col justify-between rounded-lg border border-slate-200/80 bg-slate-50/60 p-3 text-left transition-all hover:border-amber-400 hover:bg-white hover:shadow-xs"
-                >
-                  <div className="space-y-1 w-full">
-                    <div className="flex items-center justify-between gap-1.5">
-                      <Badge
-                        variant="outline"
-                        className={`text-[9px] font-semibold px-1.5 py-0 ${statusInfo.badgeClass}`}
-                      >
-                        {statusInfo.label}
-                      </Badge>
-                      <ArrowUpRight className="h-3.5 w-3.5 text-slate-400 group-hover:text-amber-600 shrink-0" />
-                    </div>
-                    <p className="text-xs font-bold text-slate-900 group-hover:text-amber-800 line-clamp-1 pt-0.5">
-                      {proj.title}
-                    </p>
-                  </div>
-
-                  <div className="flex items-center gap-1 pt-1.5 mt-1.5 border-t border-slate-200/60 text-[10px] text-slate-500 w-full">
-                    <Building2 className="h-3 w-3 text-slate-400 shrink-0" />
-                    <span className="truncate">{proj.resolvedClientName}</span>
-                  </div>
-                </Button>
-              )
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* 2. BARRA DE BUSCA E FILTROS */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-white p-3.5 rounded-xl border border-slate-200/90 shadow-2xs">
-        <div className="relative flex-1 max-w-md">
-          <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400 pointer-events-none" />
-          <Input
-            placeholder={
-              selectedFolder
-                ? `Buscar projetos dentro de "${selectedFolder.name}"...`
-                : "Buscar em todos os projetos e pastas por obra ou cliente..."
-            }
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="pl-9 pr-8 h-9 text-xs bg-slate-50/50 focus:bg-white"
-          />
-          {searchQuery && (
-            <Button
-              type="button"
-              variant="unstyled"
-              size="auto"
-              onClick={() => setSearchQuery("")}
-              className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600"
-              aria-label="Limpar busca"
-            >
-              <X className="h-4 w-4" />
-            </Button>
-          )}
-        </div>
-
-        <div className="flex items-center gap-1.5 overflow-x-auto">
-          {statusTabs.map((tab) => {
-            const isSelected = statusFilter === tab.value
-            return (
-              <Button
-                key={tab.value}
-                type="button"
-                variant="unstyled"
-                size="auto"
-                onClick={() => setStatusFilter(tab.value)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
-                  isSelected
-                    ? "bg-slate-900 text-white font-semibold shadow-xs"
-                    : "bg-slate-100/80 text-slate-600 hover:bg-slate-200/70"
-                }`}
-              >
-                {tab.label}
-              </Button>
-            )
-          })}
-        </div>
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-600">
+                <TrendingUp className="h-5 w-5" />
+              </div>
+            </CardContent>
+          </Card>
+        )}
       </div>
 
-      {/* 3. SEÇÃO DE PASTAS (Exibida na raiz quando não há busca ativa) */}
-      {!selectedFolder && !isSearching && (folders.length > 0 || canManageFolders) && (
-        <div className="space-y-3">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Folder className="h-4 w-4 text-amber-600" />
-              <h2 className="text-xs font-bold uppercase tracking-wider text-slate-700">
-                Pastas de Projetos ({folders.length})
-              </h2>
-            </div>
+      {!selectedFolderId && recentProjects.length > 0 && (
+        <div className="space-y-2.5">
+          <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-500">
+            <Clock className="h-3.5 w-3.5 text-amber-600" />
+            <span>Acessados Recentemente</span>
+          </div>
 
-            {canManageFolders && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            {recentProjects.map((proj) => (
               <Button
+                key={proj.id}
                 type="button"
                 variant="unstyled"
                 size="auto"
-                onClick={openCreateFolderModal}
-                className="text-xs font-semibold text-amber-700 hover:text-amber-800 hover:underline flex items-center gap-1"
+                onClick={() => navigate(getProjectUrl(proj, "dashboard"))}
+                className="flex flex-col items-start text-left rounded-xl border border-slate-200/90 bg-white p-3.5 shadow-2xs hover:border-amber-300 hover:bg-amber-50/30 transition-all group"
               >
-                <Plus className="h-3.5 w-3.5" />
-                <span>Nova Pasta</span>
+                <div className="flex items-center justify-between w-full gap-2 mb-1.5">
+                  <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">
+                    {proj.code}
+                  </span>
+                  <span className="text-[10px] font-semibold text-slate-500">
+                    {PROJECT_STATUS_CONFIG[proj.status]?.label || proj.status}
+                  </span>
+                </div>
+                <span className="text-xs font-bold text-slate-900 group-hover:text-amber-800 line-clamp-1 w-full">
+                  {proj.title}
+                </span>
+                <span className="text-[11px] text-slate-500 line-clamp-1 w-full mt-0.5">
+                  {proj.clientName}
+                </span>
+              </Button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {!selectedFolderId && (folders.length > 0 || canManageFolders) && (
+        <div className="space-y-2.5">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-500">
+              <Folder className="h-3.5 w-3.5 text-amber-600" />
+              <span>Minhas Pastas de Projetos</span>
+            </div>
+            {canManageFolders && folders.length === 0 && !isLoading && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={openNewFolderModal}
+                className="h-7 text-xs text-amber-700 hover:bg-amber-50 gap-1 font-semibold"
+              >
+                <FolderPlus className="h-3.5 w-3.5" />
+                Criar primeira pasta
               </Button>
             )}
           </div>
 
-          {folders.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-slate-300 bg-white/60 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-amber-50 text-amber-600 border border-amber-200">
-                  <FolderPlus className="h-4 w-4" />
-                </div>
-                <div>
-                  <p className="text-xs font-bold text-slate-800">
-                    Organize suas obras em pastas
-                  </p>
-                  <p className="text-[11px] text-slate-500">
-                    Agrupe projetos por construtora, região ou condomínio.
-                  </p>
-                </div>
-              </div>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={openCreateFolderModal}
-                className="text-xs h-8 gap-1.5 border-slate-300 shrink-0"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                Criar Primeira Pasta
-              </Button>
+          {isLoading ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <Skeleton key={i} className="h-20 rounded-xl" />
+              ))}
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               {folders.map((folder) => {
-                const colorStyle =
-                  FOLDER_COLOR_STYLES[folder.color || "amber"] ||
-                  FOLDER_COLOR_STYLES.amber
+                const count = visibleProjects.filter(
+                  (p) => p.folderId === folder.id
+                ).length
+                const style =
+                  FOLDER_COLOR_STYLES[normalizeFolderColor(folder.color)]
 
                 return (
                   <div
                     key={folder.id}
-                    onClick={() => setSelectedFolderId(folder.id)}
-                    className="group cursor-pointer rounded-xl border border-slate-200/90 bg-white p-4 shadow-2xs transition-all hover:border-amber-400 hover:shadow-sm flex items-center justify-between gap-3"
+                    onClick={() => openFolderRoute(folder.id)}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault()
+                        openFolderRoute(folder.id)
+                      }
+                    }}
+                    className={`group relative rounded-xl border p-3.5 transition-all cursor-pointer flex items-center justify-between gap-2 ${style.bg} ${style.border}`}
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <div
-                        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border ${colorStyle.iconBg} ${colorStyle.iconText}`}
+                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${style.icon}`}
                       >
-                        <Folder className="h-5 w-5 fill-current opacity-85" />
+                        <Folder className="h-4 w-4" />
                       </div>
                       <div className="min-w-0">
-                        <h3 className="text-sm font-bold text-slate-900 group-hover:text-amber-700 truncate transition-colors">
+                        <p className="text-xs font-bold text-slate-900 truncate">
                           {folder.name}
-                        </h3>
-                        <p className="text-xs text-slate-500">
-                          {folder.projectsCount}{" "}
-                          {folder.projectsCount === 1 ? "projeto" : "projetos"}
                         </p>
+                        <span className="text-[11px] text-slate-500">
+                          {count} {count === 1 ? "projeto" : "projetos"}
+                        </span>
                       </div>
                     </div>
 
                     {canManageFolders && (
-                      <div onClick={(e) => e.stopPropagation()}>
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon"
-                              className="h-7 w-7 text-slate-400 hover:text-slate-900 hover:bg-slate-100"
-                              title="Ações da pasta"
-                            >
-                              <MoreHorizontal className="h-4 w-4" />
-                            </Button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end" className="w-40">
-                            <DropdownMenuItem
-                              onClick={() => openRenameFolderModal(folder)}
-                            >
-                              <Pencil className="h-3.5 w-3.5 text-amber-600" />
-                              <span>Renomear</span>
-                            </DropdownMenuItem>
-                            <DropdownMenuSeparator />
-                            <DropdownMenuItem
-                              onClick={() => setDeletingFolder(folder)}
-                              className="text-rose-600 focus:text-rose-700 focus:bg-rose-50"
-                            >
-                              <Trash2 className="h-3.5 w-3.5 text-rose-500" />
-                              <span>Excluir</span>
-                            </DropdownMenuItem>
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                      </div>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            onClick={(e) => e.stopPropagation()}
+                            className="h-7 w-7 text-slate-400 hover:text-slate-700"
+                            aria-label="Opções da pasta"
+                          >
+                            <MoreVertical className="h-3.5 w-3.5" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent
+                          align="end"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <DropdownMenuItem
+                            onClick={() => openEditFolderModal(folder)}
+                            className="gap-2 text-xs"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                            Renomear / Cor
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onClick={() => setDeletingFolderTarget(folder)}
+                            className="gap-2 text-xs text-rose-600 focus:text-rose-600"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            Excluir Pasta
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     )}
                   </div>
                 )
@@ -541,62 +504,148 @@ export const ProjectsPage: React.FC = () => {
         </div>
       )}
 
-      {/* 4. LISTAGEM DE PROJETOS */}
-      <div className="space-y-3">
-        {!selectedFolder && (
-          <div className="flex items-center justify-between">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-2">
-              <Briefcase className="h-4 w-4 text-slate-500" />
-              <span>
-                {isSearching
-                  ? `Resultados da Busca (${projects.length})`
-                  : `Projetos Soltos / Raiz (${projects.length})`}
-              </span>
-            </h2>
+      <div className="space-y-4">
+        {selectedFolderId && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-3">
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-100 text-amber-700">
+                <FolderOpen className="h-4 w-4" />
+              </div>
+              <div>
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-amber-800 block">
+                  Visualizando Pasta
+                </span>
+                <h2 className="text-sm font-bold text-slate-900">
+                  {currentFolder?.name || "Sem Pasta"}
+                </h2>
+              </div>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => openFolderRoute(null)}
+              className="h-8 text-xs bg-white border-amber-200 hover:bg-amber-100/60"
+            >
+              Ver Todos os Projetos
+            </Button>
           </div>
         )}
 
-        {projects.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-slate-300 bg-white/70 p-12 text-center space-y-3">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-slate-100 text-slate-700 border border-slate-200">
-              <Briefcase className="h-6 w-6" />
-            </div>
-            <div>
-              <h3 className="text-sm font-bold text-slate-900">
-                {selectedFolder
-                  ? `Nenhum projeto nesta pasta`
-                  : "Nenhum projeto encontrado"}
-              </h3>
-              <p className="text-xs text-slate-500 max-w-sm mx-auto mt-1">
-                {isSearching || statusFilter !== "all"
-                  ? "Tente ajustar sua busca ou filtro de status para visualizar suas obras."
-                  : selectedFolder
-                  ? "Mova projetos existentes para esta pasta através do menu (...) do card ou cadastre um novo projeto aqui."
-                  : isMember
-                  ? "Você ainda não possui projetos soltos fora das pastas."
-                  : "Crie um novo projeto ou selecione uma das pastas acima para visualizar as obras agrupadas."}
-              </p>
-            </div>
-            {canCreateProject && !isSearching && statusFilter === "all" && (
+        <div className="flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between bg-white p-3.5 rounded-xl border border-slate-200/90 shadow-2xs">
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0">
+            {statusTabs.map((tab) => {
+              const isSelected = statusFilter === tab.value
+              return (
+                <Button
+                  key={tab.value}
+                  type="button"
+                  variant="unstyled"
+                  size="auto"
+                  onClick={() => setStatusFilter(tab.value)}
+                  className={`shrink-0 inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                    isSelected
+                      ? "bg-slate-900 text-white shadow-xs"
+                      : "bg-slate-100/80 text-slate-600 hover:bg-slate-200/70"
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  <span
+                    className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold ${
+                      isSelected
+                        ? "bg-slate-800 text-amber-400"
+                        : "bg-white text-slate-600 border border-slate-200"
+                    }`}
+                  >
+                    {statusCounts[tab.value] || 0}
+                  </span>
+                </Button>
+              )
+            })}
+          </div>
+
+          <div className="relative w-full md:w-72">
+            <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400 pointer-events-none" />
+            <Input
+              type="text"
+              placeholder="Buscar projeto, código, cliente..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="pl-8 pr-7 h-8 text-xs bg-slate-50/50 focus:bg-white"
+            />
+            {searchQuery && (
               <Button
-                onClick={() =>
-                  navigate(
-                    selectedFolderId
-                      ? `/projetos/novo?folderId=${selectedFolderId}`
-                      : "/projetos/novo"
-                  )
-                }
-                variant="outline"
-                className="text-xs gap-1.5 border-slate-300"
+                type="button"
+                variant="unstyled"
+                size="auto"
+                onClick={() => setSearchQuery("")}
+                className="absolute right-2 top-2 text-slate-400 hover:text-slate-600"
+                aria-label="Limpar busca"
               >
-                <Plus className="h-3.5 w-3.5" />
-                + Novo Projeto
+                <X className="h-3.5 w-3.5" />
               </Button>
             )}
           </div>
+        </div>
+
+        {isLoading ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {Array.from({ length: 6 }).map((_, i) => (
+              <Skeleton key={i} className="h-60 rounded-2xl" />
+            ))}
+          </div>
+        ) : filteredProjects.length === 0 ? (
+          <Card className="border-dashed border-slate-300 bg-slate-50/70">
+            <CardContent className="py-16 text-center space-y-3">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-200/70 text-slate-500">
+                <Building2 className="h-6 w-6" />
+              </div>
+              <div className="space-y-1">
+                <h3 className="text-sm font-bold text-slate-900">
+                  {visibleProjects.length === 0
+                    ? "Nenhum projeto cadastrado ainda"
+                    : "Nenhum projeto encontrado com os filtros aplicados"}
+                </h3>
+                <p className="text-xs text-slate-500 max-w-md mx-auto">
+                  {visibleProjects.length === 0
+                    ? canManageProjects
+                      ? "Crie sua primeira obra manualmente ou converta um orçamento aprovado em projeto."
+                      : "Você ainda não está vinculado a nenhum projeto ativo."
+                    : "Tente limpar a busca ou selecionar outro status de execução."}
+                </p>
+              </div>
+              {searchQuery || statusFilter !== "all" || selectedFolderId ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setSearchQuery("")
+                    setStatusFilter("all")
+                    if (selectedFolderId) openFolderRoute(null)
+                  }}
+                  className="text-xs"
+                >
+                  Limpar Filtros
+                </Button>
+              ) : (
+                canManageProjects && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => navigate("/projetos/novo")}
+                    className="gap-1.5 text-xs bg-slate-900 text-white hover:bg-slate-800"
+                  >
+                    <Plus className="h-3.5 w-3.5 text-amber-400" />
+                    Criar Novo Projeto
+                  </Button>
+                )
+              )}
+            </CardContent>
+          </Card>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {projects.map((project) => (
+            {filteredProjects.map((project) => (
               <ProjectCard
                 key={project.id}
                 project={project}
@@ -609,7 +658,6 @@ export const ProjectsPage: React.FC = () => {
         )}
       </div>
 
-      {/* MODAL: CRIAR / RENOMEAR PASTA */}
       <Dialog
         open={isFolderModalOpen}
         onOpenChange={(open) => !open && setIsFolderModalOpen(false)}
@@ -621,10 +669,13 @@ export const ProjectsPage: React.FC = () => {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-base font-bold">
               <Folder className="h-4 w-4 text-amber-600" />
-              <span>{editingFolder ? "Renomear Pasta" : "Nova Pasta de Projetos"}</span>
+              <span>
+                {editingFolder ? "Renomear Pasta" : "Nova Pasta de Projetos"}
+              </span>
             </DialogTitle>
             <DialogDescription>
-              Organize seus projetos por construtora, região ou cliente.
+              Suas pastas são pessoais e visíveis apenas para o seu perfil.
+              Organize seus projetos por construtora, região ou prioridade.
             </DialogDescription>
           </DialogHeader>
 
@@ -634,48 +685,43 @@ export const ProjectsPage: React.FC = () => {
                 Nome da Pasta <span className="text-rose-500">*</span>
               </label>
               <Input
-                placeholder="Ex: Construtora Horizonte, Obras Litoral..."
-                value={folderNameInput}
-                onChange={(e) => setFolderNameInput(e.target.value)}
-                autoFocus
-                className="h-9 text-xs bg-white"
+                value={folderName}
+                onChange={(e) => setFolderName(e.target.value)}
+                placeholder="Ex: Obras Residenciais Zona Sul"
                 required
               />
             </div>
 
-            <div className="space-y-1.5">
+            <div className="space-y-2">
               <label className="text-xs font-semibold text-slate-700 block">
-                Cor Identificadora
+                Cor de Identificação
               </label>
-              <div className="flex flex-wrap items-center gap-2">
-                {Object.entries(FOLDER_COLOR_STYLES).map(([colorKey, style]) => {
-                  const isSelected = folderColorInput === colorKey
-                  return (
-                    <Button
-                      key={colorKey}
-                      type="button"
-                      variant="unstyled"
-                      size="auto"
-                      onClick={() => setFolderColorInput(colorKey)}
-                      className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-all ${
-                        isSelected
-                          ? "border-slate-900 bg-slate-900 text-white shadow-2xs"
-                          : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
-                      }`}
-                    >
-                      <span className={`h-2.5 w-2.5 rounded-full ${style.dot}`} />
-                      <span>{style.label}</span>
-                    </Button>
-                  )
-                })}
+              <div className="grid grid-cols-5 gap-2">
+                {FOLDER_COLOR_OPTIONS.map((opt) => (
+                  <Button
+                    key={opt.id}
+                    type="button"
+                    variant="unstyled"
+                    size="auto"
+                    onClick={() => setFolderColor(opt.id)}
+                    className={`flex flex-col items-center gap-1.5 rounded-lg border p-2 text-[11px] font-semibold transition-all ${
+                      folderColor === opt.id
+                        ? "border-slate-900 bg-slate-50 ring-2 ring-slate-900/10"
+                        : "border-slate-200 hover:bg-slate-50"
+                    }`}
+                  >
+                    <span className={`h-4 w-4 rounded-full ${opt.dotClass}`} />
+                    <span className="text-slate-700">{opt.label}</span>
+                  </Button>
+                ))}
               </div>
             </div>
 
-            <DialogFooter className="pt-2">
+            <DialogFooter className="gap-2 pt-2">
               <Button
                 type="button"
                 variant="outline"
-                size="sm"
+                disabled={isMutatingFolder}
                 onClick={() => setIsFolderModalOpen(false)}
                 className="text-xs"
               >
@@ -683,43 +729,45 @@ export const ProjectsPage: React.FC = () => {
               </Button>
               <Button
                 type="submit"
-                size="sm"
-                disabled={!folderNameInput.trim()}
-                className="text-xs bg-slate-900 hover:bg-slate-800 text-white font-semibold"
+                disabled={isMutatingFolder}
+                className="bg-slate-900 text-white hover:bg-slate-800 text-xs"
               >
-                {editingFolder ? "Salvar Alterações" : "Criar Pasta"}
+                {isMutatingFolder
+                  ? "Salvando..."
+                  : editingFolder
+                    ? "Salvar Alterações"
+                    : "Criar Pasta"}
               </Button>
             </DialogFooter>
           </form>
         </DialogContent>
       </Dialog>
 
-      {/* MODAL: CONFIRMAR EXCLUSÃO DE PASTA */}
       <Dialog
-        open={!!deletingFolder}
-        onOpenChange={(open) => !open && setDeletingFolder(null)}
+        open={Boolean(deletingFolderTarget)}
+        onOpenChange={(open) => !open && setDeletingFolderTarget(null)}
       >
         <DialogContent
-          onClose={() => setDeletingFolder(null)}
+          onClose={() => setDeletingFolderTarget(null)}
           className="max-w-md bg-white"
         >
           <DialogHeader>
-            <DialogTitle className="text-base font-bold text-slate-900">
-              Excluir pasta &ldquo;{deletingFolder?.name}&rdquo;?
+            <DialogTitle className="text-base font-bold text-rose-700">
+              Excluir Pasta
             </DialogTitle>
-            <DialogDescription className="text-xs text-slate-600 leading-relaxed pt-1">
-              Fique tranquilo: <strong>nenhum projeto será apagado</strong>. Todos os
-              projetos vinculados a esta pasta serão movidos automaticamente de
-              volta para a raiz (Sem pasta).
+            <DialogDescription>
+              Tem certeza que deseja excluir a pasta{" "}
+              <strong>{deletingFolderTarget?.name}</strong>? Os projetos
+              vinculados não serão excluídos e ficarão disponíveis na listagem
+              geral.
             </DialogDescription>
           </DialogHeader>
-
-          <DialogFooter className="pt-3">
+          <DialogFooter className="gap-2 pt-2">
             <Button
               type="button"
               variant="outline"
-              size="sm"
-              onClick={() => setDeletingFolder(null)}
+              disabled={isMutatingFolder}
+              onClick={() => setDeletingFolderTarget(null)}
               className="text-xs"
             >
               Cancelar
@@ -727,19 +775,18 @@ export const ProjectsPage: React.FC = () => {
             <Button
               type="button"
               variant="destructive"
-              size="sm"
+              disabled={isMutatingFolder}
               onClick={handleConfirmDeleteFolder}
-              className="text-xs bg-rose-600 hover:bg-rose-700 text-white font-semibold"
+              className="text-xs"
             >
-              Excluir Pasta
+              {isMutatingFolder ? "Excluindo..." : "Confirmar Exclusão"}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      {/* MODAL: MOVER PROJETO PARA PASTA */}
       <Dialog
-        open={!!movingProject}
+        open={Boolean(movingProject)}
         onOpenChange={(open) => !open && setMovingProject(null)}
       >
         <DialogContent
@@ -747,68 +794,37 @@ export const ProjectsPage: React.FC = () => {
           className="max-w-md bg-white"
         >
           <DialogHeader>
-            <DialogTitle className="text-base font-bold text-slate-900">
-              Mover Projeto para Pasta
+            <DialogTitle className="text-base font-bold">
+              Mover Projeto de Pasta
             </DialogTitle>
-            <DialogDescription className="text-xs text-slate-500">
-              Escolha a pasta de destino para{" "}
-              <strong className="text-slate-800">{movingProject?.title}</strong>:
+            <DialogDescription>
+              Selecione a pasta de destino para{" "}
+              <strong>{movingProject?.title}</strong>.
             </DialogDescription>
           </DialogHeader>
 
-          <div className="space-y-2 py-2 max-h-64 overflow-y-auto">
-            {/* Opção Raiz / Sem Pasta */}
-            <Button
-              type="button"
-              variant="unstyled"
-              size="auto"
-              onClick={() => setTargetFolderId("")}
-              className={`flex w-full items-center justify-between rounded-xl border p-3 text-left text-xs transition-all ${
-                targetFolderId === ""
-                  ? "border-amber-500 bg-amber-50/70 font-bold text-slate-900"
-                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
-              }`}
+          <div className="space-y-3 py-2">
+            <label className="text-xs font-semibold text-slate-700 block">
+              Pasta de Destino
+            </label>
+            <Select
+              value={targetFolderId}
+              onChange={(e) => setTargetFolderId(e.target.value)}
             >
-              <div className="flex items-center gap-2.5">
-                <Briefcase className="h-4 w-4 text-slate-500" />
-                <span>Sem pasta / Raiz dos Projetos</span>
-              </div>
-              {targetFolderId === "" && (
-                <Check className="h-4 w-4 text-amber-600" />
-              )}
-            </Button>
-
-            {/* Lista de Pastas */}
-            {folders.map((folder) => {
-              const isSelected = targetFolderId === folder.id
-              return (
-                <Button
-                  key={folder.id}
-                  type="button"
-                  variant="unstyled"
-                  size="auto"
-                  onClick={() => setTargetFolderId(folder.id)}
-                  className={`flex w-full items-center justify-between rounded-xl border p-3 text-left text-xs transition-all ${
-                    isSelected
-                      ? "border-amber-500 bg-amber-50/70 font-bold text-slate-900"
-                      : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
-                  }`}
-                >
-                  <div className="flex items-center gap-2.5">
-                    <Folder className="h-4 w-4 text-amber-600 fill-amber-500/20" />
-                    <span>{folder.name}</span>
-                  </div>
-                  {isSelected && <Check className="h-4 w-4 text-amber-600" />}
-                </Button>
-              )
-            })}
+              <option value="">Sem Pasta (Listagem Geral)</option>
+              {folders.map((folder) => (
+                <option key={folder.id} value={folder.id}>
+                  {folder.name}
+                </option>
+              ))}
+            </Select>
           </div>
 
-          <DialogFooter className="pt-2">
+          <DialogFooter className="gap-2">
             <Button
               type="button"
               variant="outline"
-              size="sm"
+              disabled={isMovingProject}
               onClick={() => setMovingProject(null)}
               className="text-xs"
             >
@@ -816,11 +832,11 @@ export const ProjectsPage: React.FC = () => {
             </Button>
             <Button
               type="button"
-              size="sm"
-              onClick={handleConfirmMoveProject}
-              className="text-xs bg-slate-900 hover:bg-slate-800 text-white font-semibold"
+              disabled={isMovingProject}
+              onClick={handleConfirmMove}
+              className="bg-slate-900 text-white hover:bg-slate-800 text-xs"
             >
-              Confirmar Movimentação
+              {isMovingProject ? "Movendo..." : "Confirmar"}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -828,5 +844,3 @@ export const ProjectsPage: React.FC = () => {
     </PageContainer>
   )
 }
-
-export default ProjectsPage

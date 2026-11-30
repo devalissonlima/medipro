@@ -1,111 +1,130 @@
-import React from 'react';
-import { useNavigate } from 'react-router-dom';
+import React from "react"
+import { useNavigate } from "react-router-dom"
 import {
-  FilePlus,
+  Activity,
   CheckCircle2,
-  RotateCcw,
-  UserPlus,
-  UserMinus,
   ChevronRight,
   Clock,
-  HelpCircle,
-} from 'lucide-react';
-import { ActivityEvent } from '../../../types/activity';
-import { formatRelativeTime } from '../../../utils/dateUtils';
-import { formatCurrency } from '@/utils/calculations';
+  FilePlus,
+  RotateCcw,
+  UserMinus,
+  UserPlus,
+} from "lucide-react"
+import type { ActivityEvent } from "@/types/activity"
+import { formatCurrency } from "@/utils/calculations"
+import { formatRelativeTime } from "@/utils/dateUtils"
 
 interface ActivityItemProps {
-  event: ActivityEvent;
-  onMarkAsRead: (id: string) => void;
+  event: ActivityEvent
 }
 
-export const ActivityItem: React.FC<ActivityItemProps> = ({ event, onMarkAsRead }) => {
-  const navigate = useNavigate();
+function getEventConfig(eventType: string) {
+  if (
+    eventType === "measurement_created" ||
+    eventType === "measurement_submitted"
+  ) {
+    return {
+      icon: FilePlus,
+      iconBg: "bg-blue-500/10 text-blue-600",
+      badgeText:
+        eventType === "measurement_submitted"
+          ? "Medição Enviada"
+          : "Nova Medição",
+      badgeClass: "border-blue-500/20 bg-blue-500/10 text-blue-700",
+    }
+  }
+
+  if (eventType === "measurement_approved") {
+    return {
+      icon: CheckCircle2,
+      iconBg: "bg-emerald-500/10 text-emerald-600",
+      badgeText: "Aprovada",
+      badgeClass: "border-emerald-500/20 bg-emerald-500/10 text-emerald-700",
+    }
+  }
+
+  if (
+    eventType === "measurement_rejected" ||
+    eventType === "measurement_revision_requested" ||
+    eventType === "measurement_rework"
+  ) {
+    return {
+      icon: RotateCcw,
+      iconBg: "bg-amber-500/15 text-amber-600",
+      badgeText:
+        eventType === "measurement_rejected"
+          ? "Rejeitada"
+          : "Revisão Solicitada",
+      badgeClass: "border-amber-500/20 bg-amber-500/10 text-amber-700",
+    }
+  }
+
+  if (
+    eventType === "team_member_joined" ||
+    eventType === "team_member_invited" ||
+    eventType === "team_member_activated"
+  ) {
+    return {
+      icon: UserPlus,
+      iconBg: "bg-purple-500/10 text-purple-600",
+      badgeText:
+        eventType === "team_member_invited"
+          ? "Convite Enviado"
+          : "Membro na Equipe",
+      badgeClass: "border-purple-500/20 bg-purple-500/10 text-purple-700",
+    }
+  }
+
+  if (
+    eventType === "team_member_left" ||
+    eventType === "team_member_revoked" ||
+    eventType === "team_member_deactivated"
+  ) {
+    return {
+      icon: UserMinus,
+      iconBg: "bg-rose-500/10 text-rose-600",
+      badgeText: "Acesso Alterado",
+      badgeClass: "border-rose-500/20 bg-rose-500/10 text-rose-700",
+    }
+  }
+
+  return {
+    icon: Activity,
+    iconBg: "bg-muted text-muted-foreground",
+    badgeText: eventType.replace(/_/g, " "),
+    badgeClass: "border-border bg-muted text-muted-foreground",
+  }
+}
+
+export const ActivityItem: React.FC<ActivityItemProps> = ({ event }) => {
+  const navigate = useNavigate()
+  const config = getEventConfig(event.eventType)
+  const Icon = config.icon
 
   const handleClick = () => {
-    onMarkAsRead(event.id);
     if (event.targetRoute) {
-      navigate(event.targetRoute);
+      navigate(event.targetRoute)
     }
-  };
-
-  const getEventConfig = (type: ActivityEvent['type']) => {
-    switch (type) {
-      case 'measurement_created':
-        return {
-          icon: FilePlus,
-          iconBg: 'bg-blue-500/10 text-blue-600 dark:text-blue-400',
-          badgeText: 'Nova Medição',
-          badgeClass: 'border-blue-500/20 bg-blue-500/10 text-blue-700 dark:text-blue-300',
-        };
-      case 'measurement_approved':
-        return {
-          icon: CheckCircle2,
-          iconBg: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400',
-          badgeText: 'Aprovada',
-          badgeClass: 'border-emerald-500/20 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
-        };
-      case 'measurement_rejected':
-        return {
-          icon: RotateCcw,
-          iconBg: 'bg-amber-500/15 text-amber-600 dark:text-amber-400',
-          badgeText: 'Revisão Solicitada',
-          badgeClass: 'border-amber-500/20 bg-amber-500/10 text-amber-700 dark:text-amber-300',
-        };
-      case 'team_member_joined':
-        return {
-          icon: UserPlus,
-          iconBg: 'bg-purple-500/10 text-purple-600 dark:text-purple-400',
-          badgeText: 'Membro Ingressou',
-          badgeClass: 'border-purple-500/20 bg-purple-500/10 text-purple-700 dark:text-purple-300',
-        };
-      case 'team_member_left':
-        return {
-          icon: UserMinus,
-          iconBg: 'bg-rose-500/10 text-rose-600 dark:text-rose-400',
-          badgeText: 'Acesso Removido',
-          badgeClass: 'border-rose-500/20 bg-rose-500/10 text-rose-700 dark:text-rose-300',
-        };
-      default:
-        return {
-          icon: HelpCircle,
-          iconBg: 'bg-muted text-muted-foreground',
-          badgeText: 'Atividade',
-          badgeClass: 'border-border bg-muted text-muted-foreground',
-        };
-    }
-  };
-
-  const config = getEventConfig(event.type);
-  const Icon = config.icon;
+  }
 
   return (
     <div
       onClick={handleClick}
-      className={`group relative flex cursor-pointer items-start gap-3.5 rounded-lg border p-3.5 transition-all hover:border-primary/40 hover:bg-accent/40 ${
-        event.isRead
-          ? 'border-border/60 bg-background/50 opacity-80 hover:opacity-100'
-          : 'border-border/90 bg-card shadow-xs'
-      }`}
+      role="button"
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          handleClick()
+        }
+      }}
+      className="group relative flex cursor-pointer items-start gap-3.5 rounded-lg border border-border/80 bg-card p-3.5 shadow-xs transition-all hover:border-primary/40 hover:bg-accent/40"
     >
-      {/* Unread indicator dot */}
-      {!event.isRead && (
-        <span
-          className="absolute left-1.5 top-4 h-2 w-2 rounded-full bg-primary"
-          title="Não lido"
-        />
-      )}
-
-      {/* Event Icon */}
       <div
-        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${config.iconBg} ${
-          !event.isRead ? 'ring-2 ring-primary/20' : ''
-        }`}
+        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${config.iconBg}`}
       >
         <Icon className="h-4 w-4" />
       </div>
 
-      {/* Content */}
       <div className="flex-1 min-w-0 space-y-1">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs font-semibold text-foreground">
@@ -126,25 +145,22 @@ export const ActivityItem: React.FC<ActivityItemProps> = ({ event, onMarkAsRead 
           {event.targetTitle}
         </p>
 
-        {/* Reason when rejected / sent back for rework */}
         {event.reason && (
-          <p className="rounded-md border border-amber-500/20 bg-amber-500/5 px-2 py-1 text-xs text-amber-700 dark:text-amber-400">
+          <p className="rounded-md border border-amber-500/20 bg-amber-500/5 px-2 py-1 text-xs text-amber-700">
             <span className="font-semibold">Motivo:</span> {event.reason}
           </p>
         )}
 
-        {/* Financial amount tag */}
-        {event.amount !== undefined && (
+        {event.amount !== null && event.amount !== undefined && (
           <div className="text-xs font-semibold text-primary">
             {formatCurrency(event.amount)}
           </div>
         )}
       </div>
 
-      {/* Navigation chevron */}
       <div className="self-center pl-1 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-foreground">
         <ChevronRight className="h-4 w-4" />
       </div>
     </div>
-  );
-};
+  )
+}

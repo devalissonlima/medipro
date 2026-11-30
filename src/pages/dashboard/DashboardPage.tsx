@@ -1,21 +1,22 @@
-import {
-  ShieldCheck,
-  CheckSquare,
-  Square,
-} from "lucide-react"
+import { CheckSquare, ShieldCheck, Square } from "lucide-react"
+import { GroupedMeasurementsList } from "@/components/shared/GroupedMeasurementsList"
 import { PageContainer } from "@/components/shared/PageContainer"
 import { PageHeader } from "@/components/shared/PageHeader"
-import { GroupedMeasurementsList } from "@/components/shared/GroupedMeasurementsList"
-import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
-import { DashboardMetrics } from "./components/DashboardMetrics"
-import { DashboardFilters } from "./components/DashboardFilters"
-import { MeasurementReviewRow } from "./components/MeasurementReviewRow"
+import { Button } from "@/components/ui/button"
+import { Skeleton } from "@/components/ui/skeleton"
+import {
+  isMeasurementPendingStatus,
+  isMeasurementRevisionStatus,
+} from "@/utils/measurementMappers"
 import { BulkApprovalBar } from "./components/BulkApprovalBar"
-import { RequestReworkModal } from "./components/RequestReworkModal"
 import { DashboardEmptyState } from "./components/DashboardEmptyState"
-import { useDashboardMetrics } from "./hooks/useDashboardMetrics"
+import { DashboardFilters } from "./components/DashboardFilters"
+import { DashboardMetrics } from "./components/DashboardMetrics"
+import { MeasurementReviewRow } from "./components/MeasurementReviewRow"
+import { RequestReworkModal } from "./components/RequestReworkModal"
 import { useDashboardFilters } from "./hooks/useDashboardFilters"
+import { useDashboardMetrics } from "./hooks/useDashboardMetrics"
 
 export function DashboardPage() {
   const {
@@ -24,6 +25,7 @@ export function DashboardPage() {
     projectId,
     setProjectId,
     projects,
+    members,
     memberId,
     setMemberId,
     searchQuery,
@@ -36,6 +38,10 @@ export function DashboardPage() {
     pendingFilteredIds,
     bulkSelectedTotal,
     reworkMeasurementId,
+    isLoading,
+    isBulkApproving,
+    reviewingId,
+    isReviewing,
     toggleSelect,
     selectAllPending,
     clearSelection,
@@ -47,15 +53,17 @@ export function DashboardPage() {
     clearFilters,
   } = useDashboardFilters()
 
-  // KPIs dinâmicos calculados a partir das medições no escopo
   const metrics = useDashboardMetrics(filteredMeasurements)
 
-  // Contadores por status para as tabs
   const statusCounts = {
     all: allMeasurements.length,
-    pending: allMeasurements.filter((m) => m.status === "pending").length,
+    pending: allMeasurements.filter((m) =>
+      isMeasurementPendingStatus(m.status)
+    ).length,
     approved: allMeasurements.filter((m) => m.status === "approved").length,
-    rework: allMeasurements.filter((m) => m.status === "rework").length,
+    rework: allMeasurements.filter((m) =>
+      isMeasurementRevisionStatus(m.status)
+    ).length,
   }
 
   const isAllPendingSelected =
@@ -64,7 +72,6 @@ export function DashboardPage() {
 
   return (
     <PageContainer className="pb-28 space-y-6">
-      {/* Cabeçalho da Central do Gestor */}
       <PageHeader
         title="Dashboard do Gestor"
         description="Auditoria de medições, conferência de metragens e liquidação financeira de serviços enviados pelas equipes de campo."
@@ -76,14 +83,21 @@ export function DashboardPage() {
         }
       />
 
-      {/* 1. KPIs do Topo */}
-      <DashboardMetrics metrics={metrics} />
+      {isLoading ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <Skeleton key={i} className="h-24 rounded-xl" />
+          ))}
+        </div>
+      ) : (
+        <DashboardMetrics metrics={metrics} />
+      )}
 
-      {/* 2. Filtros e Controle Temporal */}
       <DashboardFilters
         period={period}
         projectId={projectId}
         projects={projects}
+        members={members}
         memberId={memberId}
         searchQuery={searchQuery}
         statusFilter={statusFilter}
@@ -96,9 +110,7 @@ export function DashboardPage() {
         onClearFilters={clearFilters}
       />
 
-      {/* 3. Painel de Gestão e Aprovação de Medições */}
       <div className="space-y-3">
-        {/* Barra de controle da lista */}
         <div className="flex items-center justify-between px-1">
           <div className="flex items-center gap-2">
             {pendingFilteredIds.length > 0 && (
@@ -124,12 +136,18 @@ export function DashboardPage() {
           </div>
 
           <span className="text-xs text-slate-400 font-medium">
-            Exibindo {filteredMeasurements.length} de {allMeasurements.length} medições
+            Exibindo {filteredMeasurements.length} de {allMeasurements.length}{" "}
+            medições
           </span>
         </div>
 
-        {/* Lista de Linhas Compactas Expansíveis Agrupadas por Período */}
-        {filteredMeasurements.length === 0 ? (
+        {isLoading ? (
+          <div className="space-y-3">
+            <Skeleton className="h-20 w-full rounded-xl" />
+            <Skeleton className="h-20 w-full rounded-xl" />
+            <Skeleton className="h-20 w-full rounded-xl" />
+          </div>
+        ) : filteredMeasurements.length === 0 ? (
           <DashboardEmptyState onClearFilters={clearFilters} />
         ) : (
           <GroupedMeasurementsList
@@ -138,6 +156,7 @@ export function DashboardPage() {
               <MeasurementReviewRow
                 measurement={measurement}
                 isSelected={selectedIds.includes(measurement.id)}
+                isReviewing={reviewingId === measurement.id || isBulkApproving}
                 onToggleSelect={toggleSelect}
                 onApprove={approveSingle}
                 onRequestRework={openReworkModal}
@@ -147,17 +166,17 @@ export function DashboardPage() {
         )}
       </div>
 
-      {/* 4. Barra Flutuante de Ação em Lote (Bulk Approval Bar) */}
       <BulkApprovalBar
         selectedCount={selectedIds.length}
         totalAmount={bulkSelectedTotal}
+        isSubmitting={isBulkApproving}
         onClearSelection={clearSelection}
         onBulkApprove={executeBulkApproval}
       />
 
-      {/* Modal para Devolução / Solicitação de Revisão */}
       <RequestReworkModal
-        isOpen={!!reworkMeasurementId}
+        isOpen={Boolean(reworkMeasurementId)}
+        isSubmitting={isReviewing}
         onClose={closeReworkModal}
         onConfirm={confirmRework}
       />

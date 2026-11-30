@@ -2,6 +2,7 @@ import { HashRouter, Routes, Route, Navigate } from "react-router-dom"
 import { ProtectedRoute } from "@/layouts/ProtectedRoute"
 import { AppLayout } from "@/layouts/AppLayout"
 import { LoginPage } from "@/pages/auth/LoginPage"
+import { WorkspaceSelectorPage } from "@/pages/auth/WorkspaceSelectorPage"
 import { HomePage } from "@/pages/home/HomePage"
 import { ServicesPage } from "@/pages/services/ServicesPage"
 import { MeasurementsPage } from "@/pages/measurements/MeasurementsPage"
@@ -18,6 +19,8 @@ import { SettingsPage } from "@/pages/settings/SettingsPage"
 import { BudgetsPage } from "@/pages/budgets/BudgetsPage"
 import { BudgetFormPage } from "@/pages/budgets/BudgetFormPage"
 import { BudgetDetailPage } from "@/pages/budgets/BudgetDetailPage"
+import { PublicBudgetPage } from "@/pages/budgets/PublicBudgetPage"
+import { TeamPage } from "@/pages/team/TeamPage"
 import { Toaster } from "@/components/ui/toaster"
 import { NavigationHistoryTracker } from "@/components/shared/NavigationHistoryTracker"
 
@@ -28,10 +31,16 @@ export default function App() {
       <Routes>
         {/* Rotas Públicas */}
         <Route path="/login" element={<LoginPage />} />
-        <Route path="/proposta/:id" element={<BudgetDetailPage isPublicView />} />
+        <Route path="/public/budgets/:token" element={<PublicBudgetPage />} />
+        <Route path="/proposta/:token" element={<PublicBudgetPage />} />
+
+        {/* Seleção de Workspace (autenticado, antes de exigir activeTenantId) */}
+        <Route element={<ProtectedRoute requireWorkspace={false} />}>
+          <Route path="/selecionar-workspace" element={<WorkspaceSelectorPage />} />
+        </Route>
 
         {/* Rotas Protegidas dentro do AppLayout */}
-        <Route element={<ProtectedRoute />}>
+        <Route element={<ProtectedRoute requireWorkspace />}>
           <Route element={<AppLayout />}>
             {/* Rotas comuns a todos os perfis autenticados */}
             <Route path="/" element={<HomePage />} />
@@ -39,25 +48,21 @@ export default function App() {
             <Route path="/minha-conta" element={<ProfilePage />} />
             <Route path="/usuario" element={<Navigate to="/perfil" replace />} />
 
-            {/* Dashboard Geral: Exclusiva de MANAGER (e MASTER) */}
-            <Route element={<ProtectedRoute allowedRoles={["MASTER", "MANAGER"]} />}>
+            {/* Dashboard Geral: MANAGER, SOLO e MASTER */}
+            <Route element={<ProtectedRoute allowedRoles={["MASTER", "MANAGER", "SOLO"]} />}>
               <Route path="/dashboard" element={<DashboardPage />} />
             </Route>
 
-            {/* Serviços e Medições (Lista): MEMBER, SOLO e MASTER */}
-            <Route element={<ProtectedRoute allowedRoles={["MASTER", "MEMBER", "SOLO"]} />}>
-              <Route path="/servicos" element={<ServicesPage />} />
-              <Route path="/medicoes" element={<MeasurementsPage />} />
-            </Route>
-
-            {/* Nova & Editar Medição */}
+            {/* Serviços e Medições (Lista): Todos os perfis com regras internas */}
             <Route
               element={
                 <ProtectedRoute
-                  allowedRoles={["MASTER", "PROJECT_SUPERVISOR", "MEMBER", "SOLO"]}
+                  allowedRoles={["MASTER", "MANAGER", "PROJECT_SUPERVISOR", "MEMBER", "SOLO"]}
                 />
               }
             >
+              <Route path="/servicos" element={<ServicesPage />} />
+              <Route path="/medicoes" element={<MeasurementsPage />} />
               <Route path="/medicoes/nova" element={<NewMeasurementPage />} />
               <Route path="/medicoes/editar/:id" element={<NewMeasurementPage />} />
             </Route>
@@ -107,15 +112,20 @@ export default function App() {
               <Route path="/orcamentos/:id/editar" element={<BudgetFormPage />} />
             </Route>
 
-            {/* Clientes: MANAGER, PROJECT_SUPERVISOR, SOLO e MASTER */}
+            {/* Clientes: Todos os perfis (MEMBER vê somente leitura) */}
             <Route
               element={
                 <ProtectedRoute
-                  allowedRoles={["MASTER", "MANAGER", "PROJECT_SUPERVISOR", "SOLO"]}
+                  allowedRoles={["MASTER", "MANAGER", "PROJECT_SUPERVISOR", "MEMBER", "SOLO"]}
                 />
               }
             >
               <Route path="/clientes" element={<ClientsPage />} />
+            </Route>
+
+            {/* Minha Equipe: Exclusivo Empresa (MANAGER e MASTER) */}
+            <Route element={<ProtectedRoute allowedRoles={["MASTER", "MANAGER"]} />}>
+              <Route path="/equipe" element={<TeamPage />} />
             </Route>
 
             {/* Meu Plano: MANAGER, SOLO e MASTER */}
@@ -123,15 +133,14 @@ export default function App() {
               <Route path="/plano" element={<PlanPage />} />
             </Route>
 
-            {/* Configurações da Empresa: Exclusivo MANAGER e MASTER */}
-            <Route element={<ProtectedRoute allowedRoles={["MASTER", "MANAGER"]} />}>
+            {/* Configurações da Empresa / Identidade: MANAGER, SOLO e MASTER */}
+            <Route element={<ProtectedRoute allowedRoles={["MASTER", "MANAGER", "SOLO"]} />}>
               <Route path="/configuracoes" element={<SettingsPage />} />
             </Route>
           </Route>
         </Route>
 
         {/* Fallback de rotas desconhecidas ou legadas */}
-        <Route path="/equipe" element={<Navigate to="/projetos" replace />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       <Toaster />

@@ -1,27 +1,31 @@
-import { Search, X, LayoutGrid, List } from "lucide-react"
-import { Input } from "@/components/ui/input"
+import { LayoutGrid, List, Search, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import type { ClientType } from "@/types/client"
+import { Input } from "@/components/ui/input"
+import { Select } from "@/components/ui/select"
+import type { ClientStatus, ClientType } from "@/types/client"
 
 interface ClientFiltersProps {
   searchQuery: string
   typeFilter: ClientType | "all"
+  statusFilter: ClientStatus | "all"
   typeCounts: Record<string, number>
   viewMode: "grid" | "table"
   onSearchChange: (q: string) => void
   onTypeChange: (t: ClientType | "all") => void
+  onStatusChange: (s: ClientStatus | "all") => void
   onViewModeChange: (mode: "grid" | "table") => void
-  onOpenCreate?: () => void
   onClearFilters: () => void
 }
 
 export function ClientFilters({
   searchQuery,
   typeFilter,
+  statusFilter,
   typeCounts,
   viewMode,
   onSearchChange,
   onTypeChange,
+  onStatusChange,
   onViewModeChange,
   onClearFilters,
 }: ClientFiltersProps) {
@@ -32,34 +36,45 @@ export function ClientFilters({
     { label: "Arquiteto / Parceiro", value: "architect_partner" },
   ]
 
-  const hasActiveFilters = searchQuery !== "" || typeFilter !== "all"
+  const hasActiveFilters =
+    searchQuery !== "" || typeFilter !== "all" || statusFilter !== "all"
 
   return (
     <div className="space-y-3.5 bg-white p-4 rounded-xl border border-slate-200/90 shadow-2xs">
-      {/* Linha Superior: Busca Textual com Input Expandido */}
-      <div className="relative flex-1 max-w-lg">
-        <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400 pointer-events-none" />
-        <Input
-          placeholder="Buscar por cliente, empresa, WhatsApp ou endereço..."
-          value={searchQuery}
-          onChange={(e) => onSearchChange(e.target.value)}
-          className="pl-9 pr-8 h-9 text-xs bg-slate-50/50 focus:bg-white"
-        />
-        {searchQuery && (
-          <Button
-            type="button"
-            variant="unstyled"
-            size="auto"
-            onClick={() => onSearchChange("")}
-            className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600"
-            aria-label="Limpar busca"
-          >
-            <X className="h-4 w-4" />
-          </Button>
-        )}
+      <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+        <div className="relative flex-1 max-w-lg">
+          <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400 pointer-events-none" />
+          <Input
+            placeholder="Buscar por cliente, empresa, WhatsApp ou endereço..."
+            value={searchQuery}
+            onChange={(e) => onSearchChange(e.target.value)}
+            className="pl-9 pr-8 h-9 text-xs bg-slate-50/50 focus:bg-white"
+          />
+          {searchQuery && (
+            <Button
+              type="button"
+              variant="unstyled"
+              size="auto"
+              onClick={() => onSearchChange("")}
+              className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600"
+              aria-label="Limpar busca"
+            >
+              <X className="h-4 w-4" />
+            </Button>
+          )}
+        </div>
+
+        <Select
+          value={statusFilter}
+          onChange={(e) => onStatusChange(e.target.value as ClientStatus | "all")}
+          className="w-full sm:w-40 h-9 text-xs bg-slate-50/50"
+        >
+          <option value="all">Todos os status</option>
+          <option value="active">Ativos</option>
+          <option value="inactive">Inativos</option>
+        </Select>
       </div>
 
-      {/* Linha Inferior: Abas de Tipo com Contadores + Toggle Grid/Tabela */}
       <div className="flex flex-wrap items-center justify-between gap-3 pt-1 border-t border-slate-100">
         <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 scrollbar-none">
           {typeOptions.map((opt) => {
@@ -96,6 +111,7 @@ export function ClientFilters({
         <div className="flex items-center gap-2">
           {hasActiveFilters && (
             <Button
+              type="button"
               variant="ghost"
               size="sm"
               onClick={onClearFilters}
@@ -105,7 +121,6 @@ export function ClientFilters({
             </Button>
           )}
 
-          {/* Alternador Grid / Tabela */}
           <div className="flex items-center rounded-lg border border-slate-200 bg-white p-0.5 shadow-2xs">
             <Button
               type="button"

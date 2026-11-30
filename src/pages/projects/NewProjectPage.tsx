@@ -1,492 +1,509 @@
-import { useState, useMemo } from "react"
-import { useNavigate, useSearchParams } from "react-router-dom"
-import { useSmartBack } from "@/hooks/useSmartBack"
+import React, { useEffect, useMemo, useState } from "react"
+import { useNavigate } from "react-router-dom"
 import {
   ArrowLeft,
   Building2,
   Calendar,
-  MapPin,
-  FolderKanban,
-  Folder,
-  DollarSign,
-  Ruler,
-  FileText,
-  Users,
-  ShieldCheck,
   CheckCircle2,
+  DollarSign,
+  Folder,
+  MapPin,
+  Save,
+  ShieldAlert,
+  Users,
 } from "lucide-react"
 import { PageContainer } from "@/components/shared/PageContainer"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { PageHeader } from "@/components/shared/PageHeader"
 import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
-import { Textarea } from "@/components/ui/textarea"
 import { Select } from "@/components/ui/select"
-import { useClientsStore } from "@/stores/clientsStore"
-import { useProjectsStore } from "@/stores/projectsStore"
+import { Skeleton } from "@/components/ui/skeleton"
+import { Textarea } from "@/components/ui/textarea"
+import { useToast } from "@/components/ui/use-toast"
+import { useMeasurementUnits } from "@/hooks/api/useCatalog"
+import { useClientDetail, useClientsList } from "@/hooks/api/useClients"
+import { useCreateProject, useProjectFolders } from "@/hooks/api/useProjects"
+import { useCurrentTenant } from "@/hooks/api/useTenancy"
+import { useSmartBack } from "@/hooks/useSmartBack"
+import { getApiErrorMessage } from "@/lib/fetchApi"
 import { useAuthStore } from "@/stores/authStore"
+import type { BillingCondition } from "@/types/project"
+import { formatCurrency } from "@/utils/calculations"
+import type { ProjectScopeDraftItem } from "@/utils/projectMappers"
 import { getProjectUrl } from "@/utils/projectRoutes"
 import { ProjectScopeBuilder } from "./components/form/ProjectScopeBuilder"
-import type { ProjectStatus, BillingCondition, ProjectScopeItem } from "@/types/project"
 
 export function NewProjectPage() {
   const navigate = useNavigate()
-  const [searchParams] = useSearchParams()
   const goBack = useSmartBack("/projetos")
-  const { clients } = useClientsStore()
-  const { addProject, folders } = useProjectsStore()
+  const { toast } = useToast()
+
   const user = useAuthStore((state) => state.user)
-
-  const tenantFolders = useMemo(
-    () => (folders || []).filter((f) => f.tenantId === user?.tenantId),
-    [folders, user?.tenantId]
-  )
-
-  // Bloco 1: Dados Base
-  const [title, setTitle] = useState("")
-  const [clientId, setClientId] = useState(clients[0]?.id || "")
-  const [folderId, setFolderId] = useState<string>(
-    searchParams.get("folderId") || ""
-  )
-  const [status, setStatus] = useState<ProjectStatus>("active")
-
-  // Bloco 2: Financeiro e Comercial
-  const [budgetedAmount, setBudgetedAmount] = useState<string>("")
-  const [laborCostCap, setLaborCostCap] = useState<string>("")
-  const [billingCondition, setBillingCondition] = useState<BillingCondition>("by_stage")
-
-  // Bloco 3: Escopo e Metragem
-  const [totalAreaExpected, setTotalAreaExpected] = useState<string>("")
-  const [areaUnit, setAreaUnit] = useState<string>("m²")
-  const [materialsInvolved, setMaterialsInvolved] = useState("")
-  const [description, setDescription] = useState("")
-
-  // Bloco 4: Prazos e Logística
-  const [startDate, setStartDate] = useState(new Date().toISOString().split("T")[0])
-  const [endDate, setEndDate] = useState("")
-  const [address, setAddress] = useState("")
-  const [accessRules, setAccessRules] = useState("")
-
-  // Bloco 5: Escopo Previsto / Planilha de Quantidades
-  const [scopeItems, setScopeItems] = useState<ProjectScopeItem[]>([])
-
-  const [error, setError] = useState<string | null>(null)
-  const [isSubmitting, setIsSubmitting] = useState(false)
-
   const isSolo = user?.role === "SOLO"
-  const planCapacity = isSolo ? 1 : 5
+  const canCreate =
+    user?.role === "MANAGER" ||
+    user?.role === "SOLO" ||
+    user?.role === "MASTER"
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const { data: clientsPage, isLoading: isLoadingClients } = useClientsList({
+    page: 1,
+    pageSize: 100,
+    status: "active",
+  })
+  const { data: folders = [], isLoading: isLoadingFolders } =
+    useProjectFolders()
+  const { data: currentTenant } = useCurrentTenant()
+  const { data: units = [] } = useMeasurementUnits()
+  const createProjectMutation = useCreateProject()
+
+  const activeClients = useMemo(
+    () => clientsPage?.items ?? [],
+    [clientsPage?.items]
+  )
+
+  const [title, setTitle] = useState("")
+  const [clientId, setClientId] = useState("")
+  const [location, setLocation] = useState("")
+  const [description, setDescription] = useState("")
+  const [folderId, setFolderId] = useState("")
+  const [billingCondition, setBillingCondition] =
+    useState<BillingCondition>("by_stage")
+  const [startDate, setStartDate] = useState(
+    () => new Date().toISOString().split("T")[0]
+  )
+  const [expectedEndDate, setExpectedEndDate] = useState("")
+  const [approvedBudgetTotal, setApprovedBudgetTotal] = useState("")
+  const [laborCostCap, setLaborCostCap] = useState("")
+  const [maxMembers, setMaxMembers] = useState(
+    String(currentTenant?.entitlement?.maxMembersPerProject ?? 10)
+  )
+  const [scopeItems, setScopeItems] = useState<ProjectScopeDraftItem[]>([])
+
+  const { data: selectedClientDetail } = useClientDetail(clientId || null)
+
+  useEffect(() => {
+    if (!clientId && activeClients.length > 0) {
+      setClientId(activeClients[0].id)
+    }
+  }, [clientId, activeClients])
+
+  useEffect(() => {
+    if (selectedClientDetail && !location.trim()) {
+      const addr =
+        selectedClientDetail.addresses.find((a) => a.isPrimary) ??
+        selectedClientDetail.addresses[0]
+      if (addr) {
+        const formatted = [addr.street, addr.number, addr.neighborhood, addr.city]
+          .filter(Boolean)
+          .join(", ")
+        if (formatted) setLocation(formatted)
+      }
+    }
+  }, [selectedClientDetail, location])
+
+  const scopeEstimatedTotal = useMemo(() => {
+    return scopeItems.reduce(
+      (sum, item) =>
+        sum + (Number(item.maxQuantity) || 0) * (Number(item.unitSalePrice) || 0),
+      0
+    )
+  }, [scopeItems])
+
+  if (!canCreate) {
+    return (
+      <PageContainer className="py-12">
+        <div className="mx-auto max-w-md rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-xs space-y-4">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-rose-50 text-rose-600">
+            <ShieldAlert className="h-6 w-6" />
+          </div>
+          <h2 className="text-lg font-bold text-slate-900">Acesso Restrito</h2>
+          <p className="text-sm text-slate-500">
+            Apenas gestores e administradores podem cadastrar novos projetos.
+          </p>
+          <Button onClick={() => goBack("/projetos")} className="w-full">
+            Voltar para Projetos
+          </Button>
+        </div>
+      </PageContainer>
+    )
+  }
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    setError(null)
 
     if (!title.trim()) {
-      setError("Informe o nome ou título da obra.")
+      toast({
+        variant: "destructive",
+        title: "Título obrigatório",
+        description: "Informe o nome da obra ou projeto.",
+      })
       return
     }
+
     if (!clientId) {
-      setError("Selecione o cliente vinculado a este projeto.")
+      toast({
+        variant: "destructive",
+        title: "Cliente obrigatório",
+        description: "Selecione o cliente contratante do projeto.",
+      })
       return
     }
-    if (startDate && endDate && endDate < startDate) {
-      setError("A data de previsão de finalização não pode ser anterior à data de início.")
+
+    if (!location.trim()) {
+      toast({
+        variant: "destructive",
+        title: "Localização obrigatória",
+        description: "Informe o endereço ou local de execução da obra.",
+      })
       return
     }
 
-    if (!user) return
+    const fallbackUnitId = units[0]?.id || ""
+    for (const item of scopeItems) {
+      if (!item.serviceName.trim()) {
+        toast({
+          variant: "destructive",
+          title: "Item de escopo incompleto",
+          description: "Preencha a descrição de todos os itens adicionados.",
+        })
+        return
+      }
+      if (!item.unitId && !fallbackUnitId) {
+        toast({
+          variant: "destructive",
+          title: "Unidade ausente",
+          description: "Selecione uma unidade válida para os itens de escopo.",
+        })
+        return
+      }
+      if (item.maxQuantity <= 0) {
+        toast({
+          variant: "destructive",
+          title: "Quantidade inválida",
+          description:
+            "Todos os itens do escopo precisam ter quantidade prevista maior que zero.",
+        })
+        return
+      }
+    }
 
-    setIsSubmitting(true)
+    const parsedApprovedBudget = approvedBudgetTotal.trim()
+      ? Number(approvedBudgetTotal.replace(",", "."))
+      : scopeEstimatedTotal > 0
+        ? scopeEstimatedTotal
+        : undefined
 
-    const selectedClient = clients.find((c) => c.id === clientId)
+    const parsedLaborCap = laborCostCap.trim()
+      ? Number(laborCostCap.replace(",", "."))
+      : undefined
 
-    const numericBudget = budgetedAmount ? parseFloat(budgetedAmount.replace(/[^\d.,]/g, "").replace(",", ".")) : undefined
-    const numericLabor = laborCostCap ? parseFloat(laborCostCap.replace(/[^\d.,]/g, "").replace(",", ".")) : undefined
-    const numericArea = totalAreaExpected ? parseFloat(totalAreaExpected.replace(/[^\d.,]/g, "").replace(",", ".")) : undefined
+    try {
+      const created = await createProjectMutation.mutateAsync({
+        folderId: folderId || null,
+        clientId,
+        title: title.trim(),
+        description: description.trim() || null,
+        address: location.trim(),
+        billingCondition,
+        startDate,
+        expectedEndDate: expectedEndDate || null,
+        approvedBudgetTotal:
+          parsedApprovedBudget !== undefined &&
+          !Number.isNaN(parsedApprovedBudget)
+            ? parsedApprovedBudget
+            : undefined,
+        laborCostCap:
+          parsedLaborCap !== undefined && !Number.isNaN(parsedLaborCap)
+            ? parsedLaborCap
+            : undefined,
+        maxMembers: isSolo ? 1 : Math.max(1, parseInt(maxMembers, 10) || 10),
+        scopeItems: scopeItems.map((item, idx) => ({
+          catalogItemId: item.catalogItemId || null,
+          unitId: item.unitId || fallbackUnitId,
+          unitCode: item.unitCode || null,
+          itemType: item.itemType,
+          itemName: item.serviceName.trim(),
+          environment: item.environment?.trim() || null,
+          contractedQuantity: Number(item.maxQuantity),
+          unitSalePrice: Number(item.unitSalePrice) || 0,
+          unitCostPrice: Number(item.unitCostPrice) || 0,
+          sortOrder: idx + 1,
+        })),
+      })
 
-    const newProject = addProject({
-      tenantId: user.tenantId,
-      folderId: folderId || null,
-      clientId,
-      clientName: selectedClient?.name || "Cliente",
-      title: title.trim(),
-      description: description.trim() || undefined,
-      address: address.trim() || undefined,
-      startDate: startDate || undefined,
-      endDate: endDate || undefined,
-      status,
-      budgetedAmount: isNaN(numericBudget as number) ? undefined : numericBudget,
-      laborCostCap: isNaN(numericLabor as number) ? undefined : numericLabor,
-      billingCondition,
-      totalAreaExpected: isNaN(numericArea as number) ? undefined : numericArea,
-      areaUnit,
-      materialsInvolved: materialsInvolved.trim() || undefined,
-      accessRules: accessRules.trim() || undefined,
-      scopeItems: scopeItems.length > 0 ? scopeItems : undefined,
-      maxMembers: planCapacity,
-    })
-
-    setIsSubmitting(false)
-    navigate(getProjectUrl(newProject, "dashboard"))
+      toast({
+        title: "Projeto criado com sucesso!",
+        description: `${created.code} — ${created.title}`,
+      })
+      navigate(getProjectUrl(created, "dashboard"), { replace: true })
+    } catch (error) {
+      toast({
+        variant: "destructive",
+        title: "Não foi possível criar o projeto",
+        description: getApiErrorMessage(error),
+      })
+    }
   }
 
   return (
-    <PageContainer className="max-w-5xl space-y-6 pb-20">
-      {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-5 border-b border-slate-200">
-        <div className="flex items-center gap-3">
-          <Button
-            variant="outline"
-            size="icon"
-            onClick={() => goBack("/projetos")}
-            className="h-9 w-9 text-slate-600 hover:text-slate-900 border-slate-300 shrink-0"
-            title="Voltar para a página anterior"
-          >
-            <ArrowLeft className="h-4 w-4" />
-          </Button>
-          <div>
-            <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider block">
-              Gestão de Obras & Projetos
-            </span>
-            <h1 className="text-2xl font-black tracking-tight text-slate-900">
-              Novo Projeto / Obra
-            </h1>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <Button
-            variant="outline"
-            type="button"
-            onClick={() => goBack("/projetos")}
-            className="text-xs h-9"
-          >
-            Cancelar
-          </Button>
-          <Button
-            onClick={handleSubmit}
-            disabled={isSubmitting}
-            className="text-xs h-9 bg-slate-900 hover:bg-slate-800 text-white font-semibold gap-1.5 shadow-xs"
-          >
-            <CheckCircle2 className="h-4 w-4 text-amber-400" />
-            <span>{isSubmitting ? "Cadastrando..." : "Cadastrar Projeto"}</span>
-          </Button>
-        </div>
+    <PageContainer className="max-w-4xl space-y-6 pb-20">
+      <div className="flex items-center justify-between gap-3">
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={() => goBack("/projetos")}
+          className="h-8 -ml-2 text-xs font-semibold text-slate-600 hover:text-slate-900 gap-1.5"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          Voltar para Projetos
+        </Button>
       </div>
 
-      {error && (
-        <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-800 font-medium animate-in fade-in">
-          {error}
+      <PageHeader
+        title="Novo Projeto / Obra"
+        description="Defina os dados contratuais, prazos, limites financeiros e o escopo previsto de execução."
+      />
+
+      {isLoadingClients || isLoadingFolders ? (
+        <div className="space-y-4">
+          <Skeleton className="h-56 w-full rounded-2xl" />
+          <Skeleton className="h-48 w-full rounded-2xl" />
         </div>
-      )}
+      ) : (
+        <form onSubmit={handleSubmit} className="space-y-6">
+          <Card className="border-slate-200/90 bg-white shadow-2xs">
+            <CardHeader className="p-4 sm:p-5 border-b border-slate-100">
+              <CardTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
+                <Building2 className="h-4 w-4 text-amber-600" />
+                <span>Identificação & Local da Obra</span>
+              </CardTitle>
+            </CardHeader>
 
-      <form onSubmit={handleSubmit} className="space-y-6">
-        {/* BLOCO 1: DADOS BASE DO PROJETO */}
-        <Card className="border-slate-200/90 shadow-2xs">
-          <CardHeader className="pb-3 border-b border-slate-100">
-            <CardTitle className="text-sm font-bold text-slate-800 flex items-center gap-2">
-              <FolderKanban className="h-4 w-4 text-amber-500" />
-              <span>Bloco 1: Identificação & Dados Base da Obra</span>
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="p-5 space-y-4">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-slate-700">
-                  Nome da Obra / Projeto <span className="text-rose-500">*</span>
-                </label>
-                <Input
-                  placeholder="Ex: Residencial Alphaville Zero - Cozinha & Gourmet"
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  className="bg-white text-xs h-9"
-                  required
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
-                  <Building2 className="h-3.5 w-3.5 text-slate-400" />
-                  Cliente Vinculado (CRM) <span className="text-rose-500">*</span>
-                </label>
-                <Select
-                  value={clientId}
-                  onChange={(e) => setClientId(e.target.value)}
-                  className="bg-white text-xs h-9"
-                >
-                  <option value="" disabled>Selecione um cliente cadastrado...</option>
-                  {clients.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name} {c.companyName ? `(${c.companyName})` : ""}
-                    </option>
-                  ))}
-                </Select>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-slate-700">
-                  Status Inicial
-                </label>
-                <Select
-                  value={status}
-                  onChange={(e) => setStatus(e.target.value as ProjectStatus)}
-                  className="bg-white text-xs h-9"
-                >
-                  <option value="active">Em andamento (Execução)</option>
-                  <option value="planning">Planejamento / Aguardando Início</option>
-                  <option value="paused">Pausado</option>
-                </Select>
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
-                  <Folder className="h-3.5 w-3.5 text-amber-500" />
-                  Pasta (Opcional)
-                </label>
-                <Select
-                  value={folderId}
-                  onChange={(e) => setFolderId(e.target.value)}
-                  className="bg-white text-xs h-9"
-                >
-                  <option value="">Sem pasta (Raiz dos Projetos)</option>
-                  {tenantFolders.map((f) => (
-                    <option key={f.id} value={f.id}>
-                      {f.name}
-                    </option>
-                  ))}
-                </Select>
-              </div>
-
-              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center gap-3">
-                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-500/10 text-amber-600 shrink-0">
-                  <Users className="h-4 w-4" />
+            <CardContent className="p-4 sm:p-5 space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="sm:col-span-2 space-y-1.5">
+                  <label className="text-xs font-semibold text-slate-700 block">
+                    Nome do Projeto / Obra <span className="text-rose-500">*</span>
+                  </label>
+                  <Input
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    placeholder="Ex: Reforma Residencial Alphaville - Bloco B"
+                    required
+                  />
                 </div>
-                <div className="text-xs text-slate-600">
-                  <span className="font-semibold text-slate-900 block">Vagas de Equipe:</span>
-                  <span className="text-[11px] text-slate-500">
-                    {isSolo
-                      ? "1 vaga ativa (Plano Solo)."
-                      : "Até 5 colaboradores ativos na obra (Plano Pro)."}
-                  </span>
+
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-slate-700 block">
+                    Cliente Contratante <span className="text-rose-500">*</span>
+                  </label>
+                  <Select
+                    value={clientId}
+                    onChange={(e) => {
+                      setClientId(e.target.value)
+                      setLocation("")
+                    }}
+                  >
+                    <option value="">Selecione um cliente</option>
+                    {activeClients.map((client) => (
+                      <option key={client.id} value={client.id}>
+                        {client.companyName
+                          ? `${client.name} (${client.companyName})`
+                          : client.name}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
+                    <Folder className="h-3.5 w-3.5 text-slate-400" />
+                    Pasta de Organização
+                  </label>
+                  <Select
+                    value={folderId}
+                    onChange={(e) => setFolderId(e.target.value)}
+                  >
+                    <option value="">Sem Pasta</option>
+                    {folders.map((folder) => (
+                      <option key={folder.id} value={folder.id}>
+                        {folder.name}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+
+                <div className="sm:col-span-2 space-y-1.5">
+                  <label className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
+                    <MapPin className="h-3.5 w-3.5 text-slate-400" />
+                    Localização / Endereço da Obra{" "}
+                    <span className="text-rose-500">*</span>
+                  </label>
+                  <Input
+                    value={location}
+                    onChange={(e) => setLocation(e.target.value)}
+                    placeholder="Ex: Alameda Rio Negro, 500 - Barueri/SP"
+                    required
+                  />
+                </div>
+
+                <div className="sm:col-span-2 space-y-1.5">
+                  <label className="text-xs font-semibold text-slate-700 block">
+                    Descrição / Observações Gerais
+                  </label>
+                  <Textarea
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    placeholder="Detalhes construtivos, horários de acesso ao condomínio, regras da obra..."
+                    className="min-h-[80px]"
+                  />
                 </div>
               </div>
-            </div>
-          </CardContent>
-        </Card>
+            </CardContent>
+          </Card>
 
-        {/* BLOCO 2: DADOS FINANCEIROS E COMERCIAIS */}
-        <Card className="border-slate-200/90 shadow-2xs">
-          <CardHeader className="pb-3 border-b border-slate-100">
-            <CardTitle className="text-sm font-bold text-slate-800 flex items-center gap-2">
-              <DollarSign className="h-4 w-4 text-emerald-600" />
-              <span>Bloco 2: Dados Financeiros & Condição Comercial</span>
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="p-5 space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-slate-700">
-                  Valor Total Orçado com Cliente (R$)
-                </label>
-                <Input
-                  type="number"
-                  step="0.01"
-                  placeholder="0,00"
-                  value={budgetedAmount}
-                  onChange={(e) => setBudgetedAmount(e.target.value)}
-                  className="bg-white text-xs h-9 font-mono"
-                />
-                <span className="text-[10px] text-slate-400">Contrato global acordado</span>
-              </div>
+          <Card className="border-slate-200/90 bg-white shadow-2xs">
+            <CardHeader className="p-4 sm:p-5 border-b border-slate-100">
+              <CardTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
+                <Calendar className="h-4 w-4 text-amber-600" />
+                <span>Prazos & Parâmetros Contratuais</span>
+              </CardTitle>
+            </CardHeader>
 
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-slate-700">
-                  Teto Estimado de Mão de Obra (R$)
-                </label>
-                <Input
-                  type="number"
-                  step="0.01"
-                  placeholder="0,00"
-                  value={laborCostCap}
-                  onChange={(e) => setLaborCostCap(e.target.value)}
-                  className="bg-white text-xs h-9 font-mono"
-                />
-                <span className="text-[10px] text-slate-400">Limite de repasse aos instaladores</span>
-              </div>
+            <CardContent className="p-4 sm:p-5 space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-slate-700 block">
+                    Início Previsto
+                  </label>
+                  <Input
+                    type="date"
+                    value={startDate}
+                    onChange={(e) => setStartDate(e.target.value)}
+                  />
+                </div>
 
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-slate-700">
-                  Condição de Faturamento
-                </label>
-                <Select
-                  value={billingCondition}
-                  onChange={(e) => setBillingCondition(e.target.value as BillingCondition)}
-                  className="bg-white text-xs h-9"
-                >
-                  <option value="weekly">Semanal</option>
-                  <option value="biweekly">Quinzenal</option>
-                  <option value="by_stage">Por Etapa / Medição Aprovada</option>
-                  <option value="on_completion">Na Entrega Final</option>
-                </Select>
-                <span className="text-[10px] text-slate-400">Ciclo de conferência e liquidação</span>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-slate-700 block">
+                    Previsão de Entrega
+                  </label>
+                  <Input
+                    type="date"
+                    value={expectedEndDate}
+                    onChange={(e) => setExpectedEndDate(e.target.value)}
+                  />
+                </div>
 
-        {/* BLOCO 3: ESCOPO E METRAGEM */}
-        <Card className="border-slate-200/90 shadow-2xs">
-          <CardHeader className="pb-3 border-b border-slate-100">
-            <CardTitle className="text-sm font-bold text-slate-800 flex items-center gap-2">
-              <Ruler className="h-4 w-4 text-blue-600" />
-              <span>Bloco 3: Escopo, Metragens & Materiais</span>
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="p-5 space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <div className="space-y-1.5 sm:col-span-1">
-                <label className="text-xs font-semibold text-slate-700">
-                  Metragem Total Prevista
-                </label>
-                <div className="flex gap-2">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-slate-700 block">
+                    Condição de Faturamento
+                  </label>
+                  <Select
+                    value={billingCondition}
+                    onChange={(e) =>
+                      setBillingCondition(e.target.value as BillingCondition)
+                    }
+                  >
+                    <option value="by_stage">Por Etapas / Avanço</option>
+                    <option value="weekly">Medição Semanal</option>
+                    <option value="biweekly">Medição Quinzenal</option>
+                    <option value="on_completion">Na Entrega</option>
+                  </Select>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
+                    <DollarSign className="h-3.5 w-3.5 text-slate-400" />
+                    Valor Aprovado (R$)
+                  </label>
                   <Input
                     type="number"
                     step="0.01"
-                    placeholder="Ex: 85.50"
-                    value={totalAreaExpected}
-                    onChange={(e) => setTotalAreaExpected(e.target.value)}
-                    className="bg-white text-xs h-9 font-mono flex-1"
+                    min="0"
+                    value={approvedBudgetTotal}
+                    onChange={(e) => setApprovedBudgetTotal(e.target.value)}
+                    placeholder={
+                      scopeEstimatedTotal > 0
+                        ? formatCurrency(scopeEstimatedTotal)
+                        : "Opcional"
+                    }
+                    className="font-mono"
                   />
-                  <Select
-                    value={areaUnit}
-                    onChange={(e) => setAreaUnit(e.target.value)}
-                    className="bg-white text-xs h-9 w-24 shrink-0"
-                  >
-                    <option value="m²">m²</option>
-                    <option value="m linear">m linear</option>
-                    <option value="peças">peças</option>
-                  </Select>
                 </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-slate-700 block">
+                    Teto de Mão de Obra (R$)
+                  </label>
+                  <Input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={laborCostCap}
+                    onChange={(e) => setLaborCostCap(e.target.value)}
+                    placeholder="Opcional"
+                    className="font-mono"
+                  />
+                </div>
+
+                {!isSolo && (
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
+                      <Users className="h-3.5 w-3.5 text-slate-400" />
+                      Limite de Equipe
+                    </label>
+                    <Input
+                      type="number"
+                      min="1"
+                      max="200"
+                      value={maxMembers}
+                      onChange={(e) => setMaxMembers(e.target.value)}
+                      className="font-mono"
+                    />
+                  </div>
+                )}
               </div>
+            </CardContent>
+          </Card>
 
-              <div className="space-y-1.5 sm:col-span-2">
-                <label className="text-xs font-semibold text-slate-700">
-                  Principais Materiais Envolvidos
-                </label>
-                <Input
-                  placeholder="Ex: Mármore Travertino Navona, Porcelanato 120x120, Granito Preto São Gabriel"
-                  value={materialsInvolved}
-                  onChange={(e) => setMaterialsInvolved(e.target.value)}
-                  className="bg-white text-xs h-9"
-                />
-              </div>
+          <ProjectScopeBuilder items={scopeItems} onChange={setScopeItems} />
+
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
+            <div className="flex items-center gap-2 text-xs text-slate-500">
+              <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+              <span>
+                Você poderá alocar a equipe, adicionar orçamentos aditivos e
+                enviar medições logo após criar a obra.
+              </span>
             </div>
-
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
-                <FileText className="h-3.5 w-3.5 text-slate-400" />
-                Descrição Detalhada do Escopo da Obra
-              </label>
-              <Textarea
-                placeholder="Descreva o escopo contratado, áreas de intervenção (cozinha, varanda gourmet, banheiros), detalhes técnicos e acabamentos esperados..."
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                className="bg-white text-xs min-h-[80px]"
-              />
+            <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={createProjectMutation.isPending}
+                onClick={() => goBack("/projetos")}
+                className="text-xs h-9"
+              >
+                Cancelar
+              </Button>
+              <Button
+                type="submit"
+                disabled={createProjectMutation.isPending}
+                className="gap-2 bg-slate-900 text-white hover:bg-slate-800 text-xs h-9 font-semibold"
+              >
+                <Save className="h-3.5 w-3.5 text-amber-400" />
+                <span>
+                  {createProjectMutation.isPending
+                    ? "Criando Projeto..."
+                    : "Criar Projeto / Obra"}
+                </span>
+              </Button>
             </div>
-          </CardContent>
-        </Card>
-
-        {/* BLOCO 4: PRAZOS E LOGÍSTICA */}
-        <Card className="border-slate-200/90 shadow-2xs">
-          <CardHeader className="pb-3 border-b border-slate-100">
-            <CardTitle className="text-sm font-bold text-slate-800 flex items-center gap-2">
-              <Calendar className="h-4 w-4 text-purple-600" />
-              <span>Bloco 4: Prazos, Endereço & Logística de Campo</span>
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="p-5 space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
-                  <Calendar className="h-3.5 w-3.5 text-slate-400" />
-                  Data de Início da Obra
-                </label>
-                <Input
-                  type="date"
-                  value={startDate}
-                  onChange={(e) => setStartDate(e.target.value)}
-                  className="bg-white text-xs h-9"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
-                  <Calendar className="h-3.5 w-3.5 text-slate-400" />
-                  Previsão de Finalização / Entrega
-                </label>
-                <Input
-                  type="date"
-                  value={endDate}
-                  onChange={(e) => setEndDate(e.target.value)}
-                  className="bg-white text-xs h-9"
-                />
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
-                <MapPin className="h-3.5 w-3.5 text-slate-400" />
-                Endereço Completo da Obra
-              </label>
-              <Input
-                placeholder="Ex: Alameda das Sucupiras, 210 - Alphaville Zero, Santana de Parnaíba - SP"
-                value={address}
-                onChange={(e) => setAddress(e.target.value)}
-                className="bg-white text-xs h-9"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
-                <ShieldCheck className="h-3.5 w-3.5 text-slate-400" />
-                Regras de Acesso ao Local & Observações de Logística
-              </label>
-              <Textarea
-                placeholder="Ex: Horário de ruído permitido das 09h às 17h; necessário liberação prévia na portaria com documento; uso exclusivo do elevador de serviço..."
-                value={accessRules}
-                onChange={(e) => setAccessRules(e.target.value)}
-                className="bg-white text-xs min-h-[70px]"
-              />
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Bloco 5: Escopo Previsto / Planilha de Quantidades */}
-        <ProjectScopeBuilder items={scopeItems} onChange={setScopeItems} />
-
-        {/* Rodapé de Envio */}
-        <div className="flex items-center justify-end gap-3 pt-3">
-          <Button
-            variant="outline"
-            type="button"
-            onClick={() => goBack("/projetos")}
-            className="text-xs h-10 px-5"
-          >
-            Cancelar
-          </Button>
-          <Button
-            type="submit"
-            disabled={isSubmitting}
-            className="text-xs h-10 px-6 bg-slate-900 hover:bg-slate-800 text-white font-bold gap-2 shadow-md"
-          >
-            <CheckCircle2 className="h-4 w-4 text-amber-400" />
-            <span>{isSubmitting ? "Criando Obra..." : "Concluir e Criar Projeto"}</span>
-          </Button>
-        </div>
-      </form>
+          </div>
+        </form>
+      )}
     </PageContainer>
   )
 }
-
-export default NewProjectPage

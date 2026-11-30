@@ -1,50 +1,35 @@
-import React, { useMemo } from "react"
+import React from "react"
 import { useNavigate } from "react-router-dom"
-import {
-  Briefcase,
-  File,
-  History,
-  Building2,
-  ArrowUpRight,
-} from "lucide-react"
+import { ArrowUpRight, Briefcase, File, History } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { useAuthStore } from "@/stores/authStore"
-import { useRecentAccessStore } from "@/stores/recentAccessStore"
-import { useProjectsStore } from "@/stores/projectsStore"
-import { useMeasurementsStore } from "@/stores/measurementsStore"
-import { useClientsStore } from "@/stores/clientsStore"
-import { PROJECT_STATUS_CONFIG, type Project } from "@/types/project"
-import { getProjectUrl } from "@/utils/projectRoutes"
-import type { Measurement } from "@/types/measurement"
-import { MeasurementStatusBadge } from "@/pages/measurements/components/MeasurementStatusBadge"
-import { formatCurrency } from "@/utils/calculations"
+import { Skeleton } from "@/components/ui/skeleton"
+import { useRecentAccesses } from "@/hooks/api/useTenancy"
 
 export const RecentAccessSection: React.FC = () => {
   const navigate = useNavigate()
-  const user = useAuthStore((state) => state.user)
-  const { recentProjectsByUser, recentMeasurementsByUser } = useRecentAccessStore()
-  const { projects } = useProjectsStore()
-  const { measurements } = useMeasurementsStore()
-  const { clients } = useClientsStore()
+  const { data: recentAccesses, isLoading } = useRecentAccesses({ limit: 8 })
 
-  const recentProjects = useMemo(() => {
-    if (!user?.id) return []
-    const ids = recentProjectsByUser[user.id] || []
-    return ids
-      .map((id) => projects.find((p) => p.id === id))
-      .filter((p): p is Project => Boolean(p && p.tenantId === user.tenantId))
-      .slice(0, 4)
-  }, [user, recentProjectsByUser, projects])
+  if (isLoading) {
+    return (
+      <div className="space-y-2.5">
+        <Skeleton className="h-4 w-48" />
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          {Array.from({ length: 4 }).map((_, idx) => (
+            <Skeleton key={idx} className="h-24 w-full rounded-xl" />
+          ))}
+        </div>
+      </div>
+    )
+  }
 
-  const recentMeasurements = useMemo(() => {
-    if (!user?.id) return []
-    const ids = recentMeasurementsByUser[user.id] || []
-    return ids
-      .map((id) => measurements.find((m) => m.id === id))
-      .filter((m): m is Measurement => Boolean(m))
-      .slice(0, 4)
-  }, [user, recentMeasurementsByUser, measurements])
+  const items = recentAccesses ?? []
+  const recentProjects = items
+    .filter((i) => i.entityType === "project")
+    .slice(0, 4)
+  const recentMeasurements = items
+    .filter((i) => i.entityType === "measurement")
+    .slice(0, 4)
 
   if (recentProjects.length === 0 && recentMeasurements.length === 0) {
     return null
@@ -52,7 +37,6 @@ export const RecentAccessSection: React.FC = () => {
 
   return (
     <div className="space-y-4">
-      {/* 1. Últimos Projetos Acessados */}
       {recentProjects.length > 0 && (
         <div className="space-y-2.5">
           <div className="flex items-center gap-2">
@@ -63,55 +47,45 @@ export const RecentAccessSection: React.FC = () => {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            {recentProjects.map((project) => {
-              const statusInfo = PROJECT_STATUS_CONFIG[project.status]
-              const resolvedClient =
-                project.clientName ||
-                clients.find((c) => c.id === project.clientId)?.name ||
-                "Cliente"
-
-              return (
-                <Button
-                  key={project.id}
-                  type="button"
-                  variant="unstyled"
-                  size="auto"
-                  onClick={() => navigate(getProjectUrl(project, "dashboard"))}
-                  className="group flex flex-col justify-between rounded-xl border border-slate-200/90 bg-white p-3.5 text-left shadow-2xs transition-all hover:border-amber-400 hover:shadow-sm"
-                >
-                  <div className="space-y-1.5 w-full">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-slate-900 text-amber-400">
-                        <Briefcase className="h-3.5 w-3.5" />
-                      </span>
+            {recentProjects.map((item) => (
+              <Button
+                key={item.id}
+                type="button"
+                variant="unstyled"
+                size="auto"
+                onClick={() => navigate(item.targetRoute)}
+                className="group flex flex-col justify-between rounded-xl border border-slate-200/90 bg-white p-3.5 text-left shadow-2xs transition-all hover:border-amber-400 hover:shadow-sm"
+              >
+                <div className="space-y-1.5 w-full">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-slate-900 text-amber-400">
+                      <Briefcase className="h-3.5 w-3.5" />
+                    </span>
+                    {item.entityStatus && (
                       <Badge
                         variant="outline"
-                        className={`text-[10px] font-semibold px-2 py-0 ${statusInfo.badgeClass}`}
+                        className="text-[10px] font-semibold px-2 py-0 bg-slate-50 text-slate-700 border-slate-200"
                       >
-                        {statusInfo.label}
+                        {item.entityStatus}
                       </Badge>
-                    </div>
-
-                    <p className="text-xs font-bold text-slate-900 group-hover:text-amber-800 line-clamp-1 pt-0.5">
-                      {project.title}
-                    </p>
+                    )}
                   </div>
 
-                  <div className="flex items-center justify-between gap-2 pt-2 mt-2 border-t border-slate-100 w-full text-[11px] text-slate-500">
-                    <span className="flex items-center gap-1 truncate">
-                      <Building2 className="h-3 w-3 text-slate-400 shrink-0" />
-                      <span className="truncate">{resolvedClient}</span>
-                    </span>
-                    <ArrowUpRight className="h-3.5 w-3.5 text-slate-400 group-hover:text-amber-600 shrink-0 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-                  </div>
-                </Button>
-              )
-            })}
+                  <p className="text-xs font-bold text-slate-900 group-hover:text-amber-800 line-clamp-1 pt-0.5">
+                    {item.entityTitle}
+                  </p>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 pt-2 mt-2 border-t border-slate-100 w-full text-[11px] text-slate-500">
+                  <span>Abrir obra</span>
+                  <ArrowUpRight className="h-3.5 w-3.5 text-slate-400 group-hover:text-amber-600 shrink-0 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                </div>
+              </Button>
+            ))}
           </div>
         </div>
       )}
 
-      {/* 2. Últimas Medições Acessadas */}
       {recentMeasurements.length > 0 && (
         <div className="space-y-2.5">
           <div className="flex items-center gap-2">
@@ -122,13 +96,13 @@ export const RecentAccessSection: React.FC = () => {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            {recentMeasurements.map((measurement) => (
+            {recentMeasurements.map((item) => (
               <Button
-                key={measurement.id}
+                key={item.id}
                 type="button"
                 variant="unstyled"
                 size="auto"
-                onClick={() => navigate(`/medicoes/${measurement.id}`)}
+                onClick={() => navigate(item.targetRoute)}
                 className="group flex flex-col justify-between rounded-xl border border-slate-200/90 bg-white p-3.5 text-left shadow-2xs transition-all hover:border-amber-400 hover:shadow-sm"
               >
                 <div className="space-y-1.5 w-full">
@@ -136,23 +110,23 @@ export const RecentAccessSection: React.FC = () => {
                     <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-blue-500/10 text-blue-600">
                       <File className="h-4 w-4" />
                     </span>
-                    <MeasurementStatusBadge status={measurement.status} />
+                    {item.entityStatus && (
+                      <Badge
+                        variant="outline"
+                        className="text-[10px] font-semibold px-2 py-0 bg-slate-50 text-slate-700 border-slate-200"
+                      >
+                        {item.entityStatus}
+                      </Badge>
+                    )}
                   </div>
 
                   <p className="text-xs font-bold text-slate-900 group-hover:text-amber-800 line-clamp-1 pt-0.5">
-                    {measurement.title}
-                  </p>
-                  <p className="text-[11px] text-slate-500 truncate">
-                    {measurement.projectTitle ||
-                      measurement.clientName ||
-                      "Medição Avulsa"}
+                    {item.entityTitle}
                   </p>
                 </div>
 
-                <div className="flex items-center justify-between gap-2 pt-2 mt-2 border-t border-slate-100 w-full">
-                  <span className="font-mono text-xs font-bold text-slate-900">
-                    {formatCurrency(measurement.grandTotal)}
-                  </span>
+                <div className="flex items-center justify-between gap-2 pt-2 mt-2 border-t border-slate-100 w-full text-[11px] text-slate-500">
+                  <span>Abrir medição</span>
                   <ArrowUpRight className="h-3.5 w-3.5 text-slate-400 group-hover:text-amber-600 shrink-0 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
                 </div>
               </Button>

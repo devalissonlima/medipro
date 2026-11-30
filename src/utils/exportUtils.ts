@@ -50,15 +50,15 @@ export function exportMeasurementsToCSV(
     escapeCSV(
       m.status === "approved"
         ? "Aprovada"
-        : m.status === "pending"
-        ? "Pendente"
-        : m.status === "rework"
+        : m.status === "submitted" || m.status === "pending"
+        ? "Aguardando Conferência"
+        : m.status === "revision_requested" || m.status === "rework"
         ? "Para Ajustar"
         : m.status === "rejected"
         ? "Rejeitada"
         : "Rascunho"
     ),
-    escapeCSV(m.items.length),
+    escapeCSV(m.itemsCount ?? m.items.length),
     escapeCSV(m.servicesTotal.toFixed(2)),
     escapeCSV(m.costsTotal.toFixed(2)),
     escapeCSV(m.grandTotal.toFixed(2)),
@@ -132,13 +132,14 @@ export function exportMeasurementToPDF(measurement: Measurement): void {
   const statusLabel =
     measurement.status === "approved"
       ? "APROVADA"
-      : measurement.status === "pending"
-      ? "PENDENTE DE APROVAÇÃO"
-      : measurement.status === "rework"
-      ? "SOLICITAÇÃO DE AJUSTE"
-      : measurement.status === "rejected"
-      ? "REJEITADA"
-      : "RASCUNHO"
+      : measurement.status === "submitted" || measurement.status === "pending"
+        ? "ENVIADA PARA APROVAÇÃO"
+        : measurement.status === "revision_requested" ||
+            measurement.status === "rework"
+          ? "SOLICITAÇÃO DE AJUSTE"
+          : measurement.status === "rejected"
+            ? "REJEITADA"
+            : "RASCUNHO"
 
   const executorSignerName =
     measurement.signatureName ||

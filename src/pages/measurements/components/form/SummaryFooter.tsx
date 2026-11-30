@@ -16,6 +16,8 @@ interface SummaryFooterProps {
   finalizeLabel?: string
   draftLabel?: string
   hideFinalize?: boolean
+  canSaveDraft?: boolean
+  canFinalize?: boolean
   grandTotal: number
   isSubmitting: boolean
   onSaveDraft: () => void
@@ -36,6 +38,8 @@ export function SummaryFooter({
   finalizeLabel = "Finalizar e Enviar",
   draftLabel = "Salvar Rascunho",
   hideFinalize = false,
+  canSaveDraft = true,
+  canFinalize = true,
   grandTotal,
   isSubmitting,
   onSaveDraft,
@@ -134,7 +138,7 @@ export function SummaryFooter({
             <Button
               type="button"
               variant="outline"
-              disabled={isSubmitting}
+              disabled={isSubmitting || !canFinalize}
               onClick={onFinalize}
               className="text-xs h-10 px-4 border-slate-300 text-slate-700 hover:bg-slate-100 hover:text-slate-900 font-semibold gap-2"
             >
@@ -152,7 +156,7 @@ export function SummaryFooter({
           {/* Botão Primário: Salvar Rascunho */}
           <Button
             type="button"
-            disabled={isSubmitting}
+            disabled={isSubmitting || !canSaveDraft}
             onClick={onSaveDraft}
             className="text-xs h-10 px-5 bg-slate-900 text-white hover:bg-slate-800 font-bold shadow-md gap-2"
           >

@@ -1,239 +1,509 @@
-import { useState, useMemo } from "react"
+import { useCallback, useEffect, useMemo, useRef } from "react"
+import { useQueryClient } from "@tanstack/react-query"
+import { useToast } from "@/components/ui/use-toast"
+import { apiQueryKeys } from "@/hooks/api/queryKeys"
+import {
+  useBudgetsList,
+  useTransitionBudgetStatus,
+} from "@/hooks/api/useBudgets"
+import {
+  useDeleteMeasurement,
+  useMeasurementsList,
+  useReviewMeasurement,
+  useSubmitMeasurement,
+} from "@/hooks/api/useMeasurements"
+import {
+  useAddProjectScopeItem,
+  useAssignProjectMember,
+  useDeleteProject,
+  useDeleteProjectScopeItem,
+  useProjectDetail as useProjectDetailQuery,
+  useRemoveProjectMember,
+  useTransitionProjectStatus,
+  useUpdateProjectMember,
+} from "@/hooks/api/useProjects"
+import { useCurrentTenant, useRecordRecentAccess } from "@/hooks/api/useTenancy"
+import { ApiError, fetchApi, getApiErrorMessage } from "@/lib/fetchApi"
 import { useAuthStore } from "@/stores/authStore"
-import { useProjectsStore } from "@/stores/projectsStore"
-import { useMeasurementsStore } from "@/stores/measurementsStore"
-import { useClientsStore } from "@/stores/clientsStore"
-import type { ProjectMember } from "@/types/project"
+import type {
+  AssignProjectMemberRequest,
+  MeasurementDetailResponse,
+  ProjectScopeItemInput,
+  ReviewMeasurementItemInput,
+} from "@/types/api"
+import type { BudgetStatus } from "@/types/budget"
+import type { Measurement } from "@/types/measurement"
+import type { ProjectStatus } from "@/types/project"
+import {
+  mapMeasurementDetailToView,
+  mapMeasurementListItemToView,
+} from "@/utils/measurementMappers"
+import {
+  mapProjectDetailToView,
+  mapProjectMemberToView,
+  mapProjectScopeItemToView,
+  type ProjectMemberView,
+  type ProjectScopeItemView,
+  type ProjectView,
+} from "@/utils/projectMappers"
 
-export type ProjectDetailTab = "dashboard" | "measurements" | "team"
-
-export function useProjectDetail(projectId: string) {
+export function useProjectDetail(id?: string) {
+  const { toast } = useToast()
+  const queryClient = useQueryClient()
   const user = useAuthStore((state) => state.user)
-  const {
-    projects,
-    members,
-    addProjectMember,
-    toggleMemberStatus,
-    removeProjectMember,
-    updateProjectStatus,
-  } = useProjectsStore()
-  const { measurements, updateStatus, notification, setNotification } =
-    useMeasurementsStore()
-  const { clients } = useClientsStore()
+  const activeTenantId = useAuthStore((state) => state.activeTenantId) || ""
 
-  const [activeTab, setActiveTab] = useState<ProjectDetailTab>("dashboard")
-  const [reworkMeasurementId, setReworkMeasurementId] = useState<string | null>(null)
-  const [isAddMemberModalOpen, setIsAddMemberModalOpen] = useState(false)
+  const isMember = user?.role === "MEMBER"
+  const isSolo = user?.role === "SOLO"
+  const isManagerOrMaster =
+    user?.role === "MANAGER" || user?.role === "MASTER"
+  const isSupervisor = user?.role === "PROJECT_SUPERVISOR"
 
-  // Validação de acesso à obra conforme RBAC
-  const isAccessible = useMemo(() => {
-    if (!user) return false
-    if (user.role === "MANAGER" || user.role === "MASTER" || user.role === "SOLO") return true
+  const canViewBudgetsTab = !isMember
+  const canViewTeamTab = !isSolo && !isMember
+  const canManageProject = isManagerOrMaster || isSolo
+  const canManageTeam = isManagerOrMaster
+  const canApprove = isManagerOrMaster || isSupervisor || isSolo
+  const canCreateMeasurement = Boolean(user)
 
-    const userEmailNormalized = user.email?.trim().toLowerCase()
-    const userNameNormalized = user.name?.trim().toLowerCase()
-
-    return members.some(
-      (m) =>
-        m.projectId === projectId &&
-        (m.userId === user.id ||
-          (userEmailNormalized && m.userEmail?.trim().toLowerCase() === userEmailNormalized) ||
-          (userNameNormalized && m.userName?.trim().toLowerCase() === userNameNormalized)) &&
-        m.status === "active"
+  const { data: rawProjectDetail, isLoading: isLoadingProject } =
+    useProjectDetailQuery(id)
+  const { data: measurementsPage, isLoading: isLoadingMeasurements } =
+    useMeasurementsList(
+      { projectId: id, page: 1, pageSize: 100 },
+      Boolean(id)
     )
-  }, [members, projectId, user])
+  const { data: budgetsPage, isLoading: isLoadingBudgets } = useBudgetsList(
+    { projectId: id, page: 1, pageSize: 100 },
+    Boolean(id) && canViewBudgetsTab
+  )
+  const { data: currentTenant } = useCurrentTenant()
 
-  const project = useMemo(() => {
-    const found = projects.find((p) => p.id === projectId) || null
-    if (!found) return null
-    if (user && found.tenantId !== user.tenantId) return null
-    if (!isAccessible) return null
-    return found
-  }, [projects, projectId, user, isAccessible])
+  const transitionStatusMutation = useTransitionProjectStatus()
+  const deleteProjectMutation = useDeleteProject()
+  const assignMemberMutation = useAssignProjectMember()
+  const updateMemberMutation = useUpdateProjectMember()
+  const removeMemberMutation = useRemoveProjectMember()
+  const addScopeItemMutation = useAddProjectScopeItem()
+  const deleteScopeItemMutation = useDeleteProjectScopeItem()
+  const submitMeasurementMutation = useSubmitMeasurement()
+  const reviewMeasurementMutation = useReviewMeasurement()
+  const deleteMeasurementMutation = useDeleteMeasurement()
+  const transitionBudgetMutation = useTransitionBudgetStatus()
+  const { mutate: recordRecentAccess } = useRecordRecentAccess()
 
-  const resolvedClientName = useMemo(() => {
-    if (!project) return ""
-    if (project.clientName) return project.clientName
-    return clients.find((c) => c.id === project.clientId)?.name || "Cliente não informado"
-  }, [project, clients])
-
-  // Medições desta obra (para MEMBER, estritamente APENAS as suas próprias medições)
-  const projectMeasurements = useMemo(() => {
-    const isMember = user?.role === "MEMBER"
-    const userNameNormalized = user?.name?.trim().toLowerCase()
-
-    return measurements.filter((m) => {
-      if (m.projectId !== projectId) return false
-
-      // Regra de Isolamento estrito para MEMBER:
-      // O membro só pode ver APENAS as medições criadas por ele mesmo
-      if (isMember) {
-        const isAuthor =
-          m.collaboratorId === user?.id ||
-          (userNameNormalized && m.collaboratorName?.trim().toLowerCase() === userNameNormalized)
-        return isAuthor
-      }
-
-      // Para Supervisor, Gestor e Master:
-      // Rascunhos de terceiros não devem ser vistos na lista do projeto
-      if (m.status === "draft") {
-        return (
-          m.collaboratorId === user?.id ||
-          (userNameNormalized && m.collaboratorName?.trim().toLowerCase() === userNameNormalized)
-        )
-      }
-
-      return true
-    })
-  }, [measurements, projectId, user])
-
-  // KPIs isolados da obra
-  const metrics = useMemo(() => {
-    const approvedTotal = projectMeasurements
-      .filter((m) => m.status === "approved")
-      .reduce((acc, m) => acc + m.grandTotal, 0)
-
-    const pendingTotal = projectMeasurements
-      .filter((m) => m.status === "pending")
-      .reduce((acc, m) => acc + m.grandTotal, 0)
-
-    const reworkCount = projectMeasurements.filter(
-      (m) => m.status === "rework"
-    ).length
-
-    const pendingCount = projectMeasurements.filter(
-      (m) => m.status === "pending"
-    ).length
-
-    const approvedCount = projectMeasurements.filter(
-      (m) => m.status === "approved"
-    ).length
-
-    const draftCount = projectMeasurements.filter(
-      (m) => m.status === "draft"
-    ).length
-
-    return {
-      approvedTotal,
-      pendingTotal,
-      reworkCount,
-      pendingCount,
-      approvedCount,
-      draftCount,
-      totalCount: projectMeasurements.length,
+  const recordedIdRef = useRef<string | null>(null)
+  useEffect(() => {
+    if (
+      rawProjectDetail?.id &&
+      recordedIdRef.current !== rawProjectDetail.id
+    ) {
+      recordedIdRef.current = rawProjectDetail.id
+      recordRecentAccess({
+        entityType: "project",
+        entityId: rawProjectDetail.id,
+      })
     }
-  }, [projectMeasurements])
+  }, [rawProjectDetail?.id, recordRecentAccess])
 
-  // Membros vinculados a esta obra
-  const projectMembers = useMemo(() => {
-    return members.filter((m) => m.projectId === projectId)
-  }, [members, projectId])
+  const projectMeasurements = useMemo<Measurement[]>(() => {
+    return (measurementsPage?.items ?? []).map(mapMeasurementListItemToView)
+  }, [measurementsPage?.items])
+
+  const project = useMemo<ProjectView | null>(() => {
+    if (!rawProjectDetail) return null
+    return mapProjectDetailToView(
+      rawProjectDetail,
+      projectMeasurements.length,
+      activeTenantId
+    )
+  }, [rawProjectDetail, projectMeasurements.length, activeTenantId])
+
+  const scopeItems = useMemo<ProjectScopeItemView[]>(() => {
+    if (!rawProjectDetail) return []
+    return rawProjectDetail.scopeItems.map((item) =>
+      mapProjectScopeItemToView(item, rawProjectDetail.id)
+    )
+  }, [rawProjectDetail])
+
+  const projectMembers = useMemo<ProjectMemberView[]>(() => {
+    if (!rawProjectDetail) return []
+    return rawProjectDetail.members.map((member) =>
+      mapProjectMemberToView(member, rawProjectDetail.id)
+    )
+  }, [rawProjectDetail])
 
   const activeMembersCount = useMemo(() => {
     return projectMembers.filter((m) => m.status === "active").length
   }, [projectMembers])
 
-  // Regras RBAC (Aba Equipe oculta para SOLO e MEMBER)
-  const canViewTeamTab = user?.role !== "SOLO" && user?.role !== "MEMBER"
-  const canApproveMeasurements =
-    user?.role === "MANAGER" ||
-    user?.role === "PROJECT_SUPERVISOR" ||
-    user?.role === "SOLO" ||
-    user?.role === "MASTER"
-  const canManageMembers = canApproveMeasurements && user?.role !== "MEMBER" && user?.role !== "SOLO"
+  const projectBudgets = useMemo(
+    () => budgetsPage?.items ?? [],
+    [budgetsPage?.items]
+  )
 
-  // Ações sobre medições da obra
-  const approveMeasurement = (measurementId: string) => {
-    if (!canApproveMeasurements) return
-    updateStatus(measurementId, "approved")
-  }
-
-  const rejectMeasurement = (measurementId: string, reason?: string) => {
-    if (!canApproveMeasurements) return
-    updateStatus(measurementId, "rejected", reason)
-  }
-
-  const reworkMeasurement = (measurementId: string, note: string) => {
-    if (!canApproveMeasurements) return
-    updateStatus(measurementId, "rework", note)
-  }
-
-  const finalizeMeasurement = (measurementId: string) => {
-    const target = measurements.find((m) => m.id === measurementId)
-    if (!target) return
-    updateStatus(measurementId, "pending")
-    setNotification({
-      message: `Medição "${target.title}" finalizada e disponibilizada na obra com sucesso!`,
-      type: "success",
-    })
-  }
-
-  const deleteMeasurement = (measurementId: string) => {
-    const target = measurements.find((m) => m.id === measurementId)
-    if (target?.status === "approved") {
-      setNotification({
-        message: "Medições aprovadas não podem ser excluídas.",
-        type: "error",
+  const handleTransitionStatus = async (status: ProjectStatus) => {
+    if (!id) return false
+    try {
+      await transitionStatusMutation.mutateAsync({
+        id,
+        data: {
+          status,
+          actualEndDate:
+            status === "completed"
+              ? new Date().toISOString().split("T")[0]
+              : null,
+        },
       })
-      return
-    }
-    useMeasurementsStore.getState().deleteMeasurement(measurementId)
-  }
-
-  const openReworkModal = (measurementId: string) => {
-    if (!canApproveMeasurements) return
-    setReworkMeasurementId(measurementId)
-  }
-
-  const closeReworkModal = () => setReworkMeasurementId(null)
-
-  const confirmRework = (note: string) => {
-    if (reworkMeasurementId && canApproveMeasurements) {
-      updateStatus(reworkMeasurementId, "rework", note)
-      closeReworkModal()
+      toast({
+        title: "Status do projeto atualizado",
+      })
+      return true
+    } catch (error) {
+      toast({
+        variant: "destructive",
+        title: "Erro ao atualizar status",
+        description: getApiErrorMessage(error),
+      })
+      return false
     }
   }
 
-  // Ações sobre equipe da obra
-  const handleAddMember = (
-    data: Omit<ProjectMember, "id" | "projectId">
-  ): { success: boolean; error?: string } => {
-    return addProjectMember({
-      ...data,
-      projectId,
-    })
+  const handleDeleteProject = async () => {
+    if (!id) return false
+    try {
+      await deleteProjectMutation.mutateAsync(id)
+      toast({
+        title: "Projeto excluído",
+      })
+      return true
+    } catch (error) {
+      toast({
+        variant: "destructive",
+        title: "Erro ao excluir projeto",
+        description: getApiErrorMessage(error),
+      })
+      return false
+    }
   }
+
+  const handleAddMember = async (
+    payload: AssignProjectMemberRequest
+  ): Promise<{ success: boolean; error?: string }> => {
+    if (!id) return { success: false, error: "Projeto não identificado." }
+    try {
+      await assignMemberMutation.mutateAsync({
+        projectId: id,
+        data: payload,
+      })
+      toast({
+        title: "Membro alocado na obra",
+      })
+      return { success: true }
+    } catch (error) {
+      const msg = getApiErrorMessage(error)
+      return { success: false, error: msg }
+    }
+  }
+
+  const handleToggleMemberStatus = async (member: ProjectMemberView) => {
+    if (!id) return false
+    const nextStatus = member.status === "active" ? "inactive" : "active"
+    try {
+      await updateMemberMutation.mutateAsync({
+        projectId: id,
+        projectMemberId: member.id,
+        data: {
+          projectRole: member.projectRole,
+          specialtyTag: member.specialtyTag,
+          status: nextStatus,
+        },
+      })
+      toast({
+        title:
+          nextStatus === "active"
+            ? "Membro reativado na obra"
+            : "Membro inativado na obra",
+      })
+      return true
+    } catch (error) {
+      toast({
+        variant: "destructive",
+        title: "Erro ao atualizar membro",
+        description: getApiErrorMessage(error),
+      })
+      return false
+    }
+  }
+
+  const handleRemoveMember = async (projectMemberId: string) => {
+    if (!id) return false
+    try {
+      await removeMemberMutation.mutateAsync({
+        projectId: id,
+        projectMemberId,
+      })
+      toast({
+        title: "Membro removido da obra",
+      })
+      return true
+    } catch (error) {
+      toast({
+        variant: "destructive",
+        title: "Erro ao remover membro",
+        description: getApiErrorMessage(error),
+      })
+      return false
+    }
+  }
+
+  const handleAddScopeItem = async (payload: ProjectScopeItemInput) => {
+    if (!id) return false
+    try {
+      await addScopeItemMutation.mutateAsync({
+        projectId: id,
+        data: payload,
+      })
+      toast({
+        title: "Item adicionado ao escopo",
+      })
+      return true
+    } catch (error) {
+      toast({
+        variant: "destructive",
+        title: "Erro ao adicionar item ao escopo",
+        description: getApiErrorMessage(error),
+      })
+      return false
+    }
+  }
+
+  const handleDeleteScopeItem = async (scopeItemId: string) => {
+    if (!id) return false
+    try {
+      await deleteScopeItemMutation.mutateAsync({
+        projectId: id,
+        scopeItemId,
+      })
+      toast({
+        title: "Item removido do escopo",
+      })
+      return true
+    } catch (error) {
+      toast({
+        variant: "destructive",
+        title: "Erro ao remover item",
+        description: getApiErrorMessage(error),
+      })
+      return false
+    }
+  }
+
+  const handleFinalizeMeasurement = async (measurementId: string) => {
+    try {
+      await submitMeasurementMutation.mutateAsync({
+        measurementId,
+        data: {},
+      })
+      toast({
+        title: "Medição enviada para aprovação",
+      })
+      return true
+    } catch (error) {
+      toast({
+        variant: "destructive",
+        title: "Erro ao enviar medição",
+        description: getApiErrorMessage(error),
+      })
+      return false
+    }
+  }
+
+  const handleReviewMeasurement = async (
+    measurementId: string,
+    action: "approve" | "rework" | "reject",
+    note?: string
+  ): Promise<{ success: boolean; error?: string }> => {
+    try {
+      let itemReviews: ReviewMeasurementItemInput[] | null = null
+
+      if (action === "approve") {
+        const detail = await queryClient.fetchQuery({
+          queryKey: apiQueryKeys.measurements.detail(
+            activeTenantId,
+            measurementId
+          ),
+          queryFn: () =>
+            fetchApi<MeasurementDetailResponse>({
+              endpoint: `/api/measurements/${measurementId}`,
+            }),
+        })
+
+        const pendingItems = detail.items.filter(
+          (item) => item.auditStatus === "pending"
+        )
+        if (pendingItems.length > 0) {
+          itemReviews = pendingItems.map((item) => ({
+            measurementItemId: item.id,
+            auditStatus: "approved" as const,
+            notes: null,
+          }))
+        }
+      }
+
+      const decision =
+        action === "approve"
+          ? "approved"
+          : action === "rework"
+            ? "revision_requested"
+            : "rejected"
+
+      await reviewMeasurementMutation.mutateAsync({
+        measurementId,
+        data: {
+          decision,
+          notes: note?.trim() || null,
+          signatureUrl: currentTenant?.settings?.signatureUrl ?? null,
+          signatureName:
+            currentTenant?.settings?.signerName ?? user?.name ?? null,
+          itemReviews,
+        },
+      })
+
+      toast({
+        title:
+          action === "approve"
+            ? "Medição aprovada com sucesso!"
+            : action === "rework"
+              ? "Solicitação de ajuste enviada"
+              : "Medição rejeitada",
+      })
+      return { success: true }
+    } catch (error) {
+      const msg = getApiErrorMessage(error)
+      toast({
+        variant: "destructive",
+        title: "Erro ao revisar medição",
+        description: msg,
+      })
+      return { success: false, error: msg }
+    }
+  }
+
+  const handleDeleteMeasurement = async (measurementId: string) => {
+    try {
+      await deleteMeasurementMutation.mutateAsync(measurementId)
+      toast({
+        title: "Medição excluída",
+      })
+      return true
+    } catch (error) {
+      toast({
+        variant: "destructive",
+        title: "Erro ao excluir medição",
+        description: getApiErrorMessage(error),
+      })
+      return false
+    }
+  }
+
+  const handleTransitionBudgetStatus = async (
+    budgetId: string,
+    status: BudgetStatus
+  ): Promise<{ success: boolean; requiresSignature?: boolean }> => {
+    try {
+      await transitionBudgetMutation.mutateAsync({
+        id: budgetId,
+        data: { status },
+      })
+      toast({
+        title: "Status do orçamento atualizado!",
+      })
+      return { success: true }
+    } catch (error) {
+      toast({
+        variant: "destructive",
+        title: "Erro ao atualizar orçamento",
+        description: getApiErrorMessage(error),
+      })
+      return {
+        success: false,
+        requiresSignature:
+          error instanceof ApiError && error.code === "signature_required",
+      }
+    }
+  }
+
+  const fetchMeasurementForPdf = useCallback(
+    async (measurementId: string): Promise<Measurement | null> => {
+      try {
+        const detail = await queryClient.fetchQuery({
+          queryKey: apiQueryKeys.measurements.detail(
+            activeTenantId,
+            measurementId
+          ),
+          queryFn: () =>
+            fetchApi<MeasurementDetailResponse>({
+              endpoint: `/api/measurements/${measurementId}`,
+            }),
+        })
+        return mapMeasurementDetailToView(detail)
+      } catch (error) {
+        toast({
+          variant: "destructive",
+          title: "Erro ao carregar medição para impressão",
+          description: getApiErrorMessage(error),
+        })
+        return null
+      }
+    },
+    [queryClient, activeTenantId, toast]
+  )
 
   return {
     project,
-    resolvedClientName,
-    activeTab,
-    setActiveTab,
-    projectMeasurements,
-    metrics,
+    scopeItems,
     projectMembers,
     activeMembersCount,
+    projectMeasurements,
+    projectBudgets,
+    isLoading: isLoadingProject || isLoadingMeasurements || isLoadingBudgets,
+    isLoadingProject,
+    isMutatingStatus: transitionStatusMutation.isPending,
+    isDeletingProject: deleteProjectMutation.isPending,
+    isMutatingMember:
+      assignMemberMutation.isPending ||
+      updateMemberMutation.isPending ||
+      removeMemberMutation.isPending,
+    isMutatingScope:
+      addScopeItemMutation.isPending || deleteScopeItemMutation.isPending,
+    isReviewingMeasurement: reviewMeasurementMutation.isPending,
+    isMutatingMeasurement:
+      submitMeasurementMutation.isPending ||
+      reviewMeasurementMutation.isPending ||
+      deleteMeasurementMutation.isPending,
+    isTransitioningBudget: transitionBudgetMutation.isPending,
+    isMember,
+    isSolo,
+    isManagerOrMaster,
+    isSupervisor,
+    canViewBudgetsTab,
     canViewTeamTab,
-    canApproveMeasurements,
-    canManageMembers,
-    isMember: user?.role === "MEMBER",
-    reworkMeasurementId,
-    isAddMemberModalOpen,
-    notification,
-    dismissNotification: () => setNotification(null),
-    approveMeasurement,
-    rejectMeasurement,
-    reworkMeasurement,
-    finalizeMeasurement,
-    deleteMeasurement,
-    openReworkModal,
-    closeReworkModal,
-    confirmRework,
-    openAddMemberModal: () => setIsAddMemberModalOpen(true),
-    closeAddMemberModal: () => setIsAddMemberModalOpen(false),
-    handleAddMember,
-    toggleMemberStatus,
-    removeProjectMember,
-    updateProjectStatus,
+    canManageProject,
+    canManageTeam,
+    canApprove,
+    canCreateMeasurement,
+    transitionStatus: handleTransitionStatus,
+    deleteProject: handleDeleteProject,
+    addMember: handleAddMember,
+    toggleMemberStatus: handleToggleMemberStatus,
+    removeMember: handleRemoveMember,
+    addScopeItem: handleAddScopeItem,
+    deleteScopeItem: handleDeleteScopeItem,
+    finalizeMeasurement: handleFinalizeMeasurement,
+    reviewMeasurement: handleReviewMeasurement,
+    deleteMeasurement: handleDeleteMeasurement,
+    transitionBudgetStatus: handleTransitionBudgetStatus,
+    fetchMeasurementForPdf,
   }
 }

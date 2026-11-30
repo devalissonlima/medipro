@@ -1,25 +1,30 @@
-import React, { useState, useMemo } from "react"
-import { ChevronDown, ChevronRight, CalendarDays } from "lucide-react"
+import React, { useMemo, useState } from "react"
+import { CalendarDays, ChevronDown, ChevronRight } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { groupBudgetsByDate } from "@/utils/dateGrouping"
-import type { Budget } from "@/types/budget"
 
-interface GroupedBudgetsListProps {
-  budgets: Budget[]
-  renderItem?: (budget: Budget) => React.ReactNode
-  renderGroupContent?: (items: Budget[], groupId: string) => React.ReactNode
+interface DateGroupableBudget {
+  id: string
+  createdAt: string
+  updatedAt?: string | null
 }
 
-export const GroupedBudgetsList: React.FC<GroupedBudgetsListProps> = ({
+interface GroupedBudgetsListProps<T extends DateGroupableBudget> {
+  budgets: T[]
+  renderItem?: (budget: T) => React.ReactNode
+  renderGroupContent?: (items: T[], groupId: string) => React.ReactNode
+}
+
+export function GroupedBudgetsList<T extends DateGroupableBudget>({
   budgets,
   renderItem,
   renderGroupContent,
-}) => {
+}: GroupedBudgetsListProps<T>) {
   const groups = useMemo(() => groupBudgetsByDate(budgets), [budgets])
-
-  // Conjunto de IDs de grupos recolhidos (por padrão, todos iniciam expandidos = Set vazio)
-  const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set())
+  const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(
+    new Set()
+  )
 
   const toggleGroup = (groupId: string) => {
     setCollapsedGroups((prev) => {
@@ -45,7 +50,6 @@ export const GroupedBudgetsList: React.FC<GroupedBudgetsListProps> = ({
 
         return (
           <div key={group.id} className="space-y-2">
-            {/* Cabeçalho Clicável Estilo Outlook */}
             <Button
               type="button"
               variant="unstyled"
@@ -76,7 +80,6 @@ export const GroupedBudgetsList: React.FC<GroupedBudgetsListProps> = ({
               </Badge>
             </Button>
 
-            {/* Conteúdo do Grupo Expandido */}
             {!isCollapsed && (
               <div className="animate-in fade-in duration-150">
                 {renderGroupContent ? (

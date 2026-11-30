@@ -1,172 +1,299 @@
-import React from "react"
+import React, { useMemo } from "react"
 import { useNavigate } from "react-router-dom"
 import {
-  CheckCircle2,
-  Clock,
+  Activity,
   AlertTriangle,
   ArrowRight,
-  Plus,
-  Calendar,
+  CheckCircle2,
+  Clock,
   File,
-  User,
-  Wallet,
+  Layers,
+  Plus,
+  TrendingUp,
   Users,
+  Wallet,
 } from "lucide-react"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { MeasurementStatusBadge } from "@/pages/measurements/components/MeasurementStatusBadge"
-import { ProjectScopeTrackingCard } from "./ProjectScopeTrackingCard"
-import { formatCurrency } from "@/utils/calculations"
+import type { ProjectScopeItemInput } from "@/types/api"
 import type { Measurement } from "@/types/measurement"
-import type { Project, ProjectScopeItem } from "@/types/project"
+import { formatCurrency } from "@/utils/calculations"
+import {
+  isMeasurementPendingStatus,
+  isMeasurementRevisionStatus,
+} from "@/utils/measurementMappers"
+import type { ProjectScopeItemView, ProjectView } from "@/utils/projectMappers"
+import { ProjectScopeTrackingCard } from "./ProjectScopeTrackingCard"
 
 interface ProjectDashboardTabProps {
-  project: Project
+  project: ProjectView
+  scopeItems: ProjectScopeItemView[]
   measurements: Measurement[]
-  metrics: {
-    approvedTotal: number
-    pendingTotal: number
-    reworkCount: number
-    pendingCount: number
-    totalCount: number
-    draftCount?: number
-    approvedCount?: number
-  }
-  scopeItems?: ProjectScopeItem[]
+  activeMembersCount: number
+  canViewTeam: boolean
+  canManageScope?: boolean
+  isMutatingScope?: boolean
   isMember?: boolean
-  canViewTeam?: boolean
-  activeMembersCount?: number
-  canCreateMeasurement?: boolean
+  onAddScopeItem?: (payload: ProjectScopeItemInput) => Promise<boolean>
+  onDeleteScopeItem?: (scopeItemId: string) => Promise<boolean>
   onNavigateToMeasurements: () => void
   onNavigateToTeam?: () => void
 }
 
 export const ProjectDashboardTab: React.FC<ProjectDashboardTabProps> = ({
   project,
+  scopeItems,
   measurements,
-  metrics,
-  scopeItems = [],
+  activeMembersCount,
+  canViewTeam,
+  canManageScope = false,
+  isMutatingScope = false,
   isMember = false,
-  canViewTeam = false,
-  activeMembersCount = 0,
-  canCreateMeasurement = false,
+  onAddScopeItem,
+  onDeleteScopeItem,
   onNavigateToMeasurements,
   onNavigateToTeam,
 }) => {
   const navigate = useNavigate()
+  const showCommercial = project.hasCommercialData && !isMember
 
-  // 3 ou 5 medições mais recentes
-  const recentMeasurements = React.useMemo(() => {
-    return [...measurements]
-      .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
-      .slice(0, 4)
-  }, [measurements])
+  const metrics = useMemo(() => {
+    let approvedTotal = 0
+    let pendingTotal = 0
+    let approvedCount = 0
+    let pendingCount = 0
+    let reworkCount = 0
+
+    for (const m of measurements) {
+      if (m.status === "approved") {
+        approvedTotal += m.grandTotal
+        approvedCount += 1
+      } else if (isMeasurementPendingStatus(m.status)) {
+        pendingTotal += m.grandTotal
+        pendingCount += 1
+      } else if (isMeasurementRevisionStatus(m.status)) {
+        reworkCount += 1
+      }
+    }
+
+    const approvedBudget = project.approvedBudgetTotal ?? 0
+    const progressPercent =
+      approvedBudget > 0
+        ? Math.min(100, (approvedTotal / approvedBudget) * 100)
+        : 0
+
+    return {
+      approvedTotal,
+      pendingTotal,
+      approvedCount,
+      pendingCount,
+      reworkCount,
+      totalCount: measurements.length,
+      progressPercent,
+    }
+  }, [measurements, project.approvedBudgetTotal])
 
   const grandTotalAll = metrics.approvedTotal + metrics.pendingTotal
+  const recentMeasurements = measurements.slice(0, 5)
 
   return (
     <div className="space-y-6 animate-in fade-in duration-200">
-      {/* 1. KPIs Principais da Obra */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Total Aprovado */}
-        <Card className="border-slate-200/90 bg-white shadow-2xs hover:border-slate-300 transition-colors">
-          <CardContent className="p-4 space-y-1.5">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                Total Aprovado
-              </span>
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-600">
-                <CheckCircle2 className="h-4 w-4" />
-              </div>
-            </div>
-            <p className="text-2xl font-black text-slate-900 font-mono">
-              {formatCurrency(metrics.approvedTotal)}
-            </p>
-            <p className="text-[11px] text-emerald-700 font-medium">
-              {isMember
-                ? "Valores aferidos e liberados para você"
-                : "Medições aprovadas e liquidadas"}
-            </p>
-          </CardContent>
-        </Card>
-
-        {/* Aguardando Conferência */}
-        <Card className="border-slate-200/90 bg-white shadow-2xs hover:border-slate-300 transition-colors">
-          <CardContent className="p-4 space-y-1.5">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                Aguardando Aprovação
-              </span>
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-500/10 text-amber-600">
-                <Clock className="h-4 w-4" />
-              </div>
-            </div>
-            <p className="text-2xl font-black text-slate-900 font-mono">
-              {formatCurrency(metrics.pendingTotal)}
-            </p>
-            <p className="text-[11px] text-amber-700 font-medium">
-              {metrics.pendingCount}{" "}
-              {metrics.pendingCount === 1 ? "medição pendente" : "medições pendentes"}
-            </p>
-          </CardContent>
-        </Card>
-
-        {/* Volume de Medições */}
-        <Card className="border-slate-200/90 bg-white shadow-2xs hover:border-slate-300 transition-colors">
-          <CardContent className="p-4 space-y-1.5">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                Total de Medições
-              </span>
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-500/10 text-blue-600">
-                <File className="h-4 w-4" />
-              </div>
-            </div>
-            <p className="text-2xl font-black text-slate-900 font-mono">
-              {metrics.totalCount}
-            </p>
-            <p className="text-[11px] text-slate-500 flex items-center gap-1">
-              {metrics.reworkCount > 0 ? (
-                <span className="text-orange-600 font-semibold flex items-center gap-1">
-                  <AlertTriangle className="h-3 w-3" />
-                  {metrics.reworkCount}{" "}
-                  {metrics.reworkCount === 1 ? "em revisão" : "em revisão"}
+      {/* 1. Grid de Indicadores */}
+      {showCommercial ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <Card className="border-slate-200/90 bg-white shadow-2xs hover:border-emerald-200 transition-colors">
+            <CardContent className="p-4 space-y-1.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                  Aprovado em Medições
                 </span>
-              ) : (
-                "Lançamentos na obra"
-              )}
-            </p>
-          </CardContent>
-        </Card>
-
-        {/* Movimentação Geral / Equipe */}
-        <Card className="border-slate-200/90 bg-white shadow-2xs hover:border-slate-300 transition-colors">
-          <CardContent className="p-4 space-y-1.5">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                Volume Geral
-              </span>
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-slate-700">
-                <Wallet className="h-4 w-4" />
+                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-600">
+                  <CheckCircle2 className="h-4 w-4" />
+                </div>
               </div>
-            </div>
-            <p className="text-2xl font-black text-slate-900 font-mono">
-              {formatCurrency(grandTotalAll)}
-            </p>
-            <p className="text-[11px] text-slate-500">
-              Aprovado + Em conferência
-            </p>
-          </CardContent>
-        </Card>
-      </div>
+              <p className="text-2xl font-black text-slate-900 font-mono">
+                {formatCurrency(metrics.approvedTotal)}
+              </p>
+              <p className="text-[11px] text-slate-500 flex items-center justify-between">
+                <span>
+                  {metrics.approvedCount}{" "}
+                  {metrics.approvedCount === 1 ? "aprovada" : "aprovadas"}
+                </span>
+                {project.approvedBudgetTotal ? (
+                  <span className="font-semibold text-emerald-700">
+                    {metrics.progressPercent.toFixed(0)}% do contrato
+                  </span>
+                ) : null}
+              </p>
+            </CardContent>
+          </Card>
 
-      {/* 2. Acompanhamento de Escopo Previsto do Projeto */}
-      <ProjectScopeTrackingCard scopeItems={scopeItems} measurements={measurements} />
+          <Card className="border-slate-200/90 bg-white shadow-2xs hover:border-amber-200 transition-colors">
+            <CardContent className="p-4 space-y-1.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                  Em Conferência
+                </span>
+                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-500/10 text-amber-600">
+                  <Clock className="h-4 w-4" />
+                </div>
+              </div>
+              <p className="text-2xl font-black text-slate-900 font-mono">
+                {formatCurrency(metrics.pendingTotal)}
+              </p>
+              <p className="text-[11px] text-amber-700 font-medium">
+                {metrics.pendingCount}{" "}
+                {metrics.pendingCount === 1
+                  ? "medição pendente"
+                  : "medições pendentes"}
+              </p>
+            </CardContent>
+          </Card>
 
-      {/* 3. Seção Inferior: Distribuição de Status + Últimos Lançamentos */}
+          <Card className="border-slate-200/90 bg-white shadow-2xs hover:border-slate-300 transition-colors">
+            <CardContent className="p-4 space-y-1.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                  Total de Medições
+                </span>
+                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-500/10 text-blue-600">
+                  <File className="h-4 w-4" />
+                </div>
+              </div>
+              <p className="text-2xl font-black text-slate-900 font-mono">
+                {metrics.totalCount}
+              </p>
+              <p className="text-[11px] text-slate-500 flex items-center gap-1">
+                {metrics.reworkCount > 0 ? (
+                  <span className="text-orange-600 font-semibold flex items-center gap-1">
+                    <AlertTriangle className="h-3 w-3" />
+                    {metrics.reworkCount} em ajuste
+                  </span>
+                ) : (
+                  "Lançamentos na obra"
+                )}
+              </p>
+            </CardContent>
+          </Card>
+
+          <Card className="border-slate-200/90 bg-white shadow-2xs hover:border-slate-300 transition-colors">
+            <CardContent className="p-4 space-y-1.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                  Valor Contratado
+                </span>
+                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-slate-700">
+                  <Wallet className="h-4 w-4" />
+                </div>
+              </div>
+              <p className="text-2xl font-black text-slate-900 font-mono">
+                {formatCurrency(
+                  project.approvedBudgetTotal ?? grandTotalAll
+                )}
+              </p>
+              <p className="text-[11px] text-slate-500">
+                {project.laborCostCap
+                  ? `Teto M.O.: ${formatCurrency(project.laborCostCap)}`
+                  : "Contrato geral da obra"}
+              </p>
+            </CardContent>
+          </Card>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <Card className="border-slate-200/90 bg-white shadow-2xs">
+            <CardContent className="p-4 space-y-1.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                  Avanço Físico
+                </span>
+                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-600">
+                  <TrendingUp className="h-4 w-4" />
+                </div>
+              </div>
+              <p className="text-2xl font-black text-slate-900 font-mono">
+                {project.physicalProgressPercentage.toFixed(0)}%
+              </p>
+              <p className="text-[11px] text-slate-500">
+                Execução do escopo previsto
+              </p>
+            </CardContent>
+          </Card>
+
+          <Card className="border-slate-200/90 bg-white shadow-2xs">
+            <CardContent className="p-4 space-y-1.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                  Medições Aprovadas
+                </span>
+                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-500/10 text-blue-600">
+                  <CheckCircle2 className="h-4 w-4" />
+                </div>
+              </div>
+              <p className="text-2xl font-black text-slate-900 font-mono">
+                {metrics.approvedCount}
+              </p>
+              <p className="text-[11px] text-slate-500">
+                de {metrics.totalCount} lançadas
+              </p>
+            </CardContent>
+          </Card>
+
+          <Card className="border-slate-200/90 bg-white shadow-2xs">
+            <CardContent className="p-4 space-y-1.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                  Aguardando / Ajustes
+                </span>
+                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-500/10 text-amber-600">
+                  <Clock className="h-4 w-4" />
+                </div>
+              </div>
+              <p className="text-2xl font-black text-slate-900 font-mono">
+                {metrics.pendingCount + metrics.reworkCount}
+              </p>
+              <p className="text-[11px] text-amber-700 font-medium">
+                {metrics.reworkCount > 0
+                  ? `${metrics.reworkCount} para ajustar`
+                  : "Em análise técnica"}
+              </p>
+            </CardContent>
+          </Card>
+
+          <Card className="border-slate-200/90 bg-white shadow-2xs">
+            <CardContent className="p-4 space-y-1.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                  Itens no Escopo
+                </span>
+                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-slate-700">
+                  <Layers className="h-4 w-4" />
+                </div>
+              </div>
+              <p className="text-2xl font-black text-slate-900 font-mono">
+                {scopeItems.length}
+              </p>
+              <p className="text-[11px] text-slate-500">
+                Serviços previstos na obra
+              </p>
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
+      {/* 2. Acompanhamento de Escopo Previsto */}
+      <ProjectScopeTrackingCard
+        scopeItems={scopeItems}
+        canManageScope={canManageScope}
+        isMutating={isMutatingScope}
+        onAddScopeItem={onAddScopeItem}
+        onDeleteScopeItem={onDeleteScopeItem}
+      />
+
+      {/* 3. Status Operacional + Últimos Lançamentos */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Painel da Esquerda: Resumo Operacional da Obra (5 cols) */}
         <Card className="lg:col-span-5 border-slate-200/90 bg-white shadow-2xs">
           <CardHeader className="p-5 pb-3 border-b border-slate-100">
             <CardTitle className="text-sm font-bold text-slate-900 flex items-center justify-between">
@@ -176,60 +303,46 @@ export const ProjectDashboardTab: React.FC<ProjectDashboardTabProps> = ({
               </Badge>
             </CardTitle>
           </CardHeader>
+
           <CardContent className="p-5 space-y-4">
             <div className="space-y-3">
-              {/* Barra de Distribuição */}
               <div className="space-y-1.5">
                 <div className="flex justify-between text-xs text-slate-600 font-medium">
-                  <span>Andamento das Medições</span>
-                  <span>{metrics.totalCount} total</span>
+                  <span>Avanço Físico do Escopo</span>
+                  <span>{project.physicalProgressPercentage.toFixed(0)}%</span>
                 </div>
-                <div className="h-2.5 w-full bg-slate-100 rounded-full overflow-hidden flex">
-                  {metrics.totalCount > 0 ? (
-                    <>
-                      <div
-                        style={{
-                          width: `${(metrics.approvedTotal > 0 ? (metrics.approvedTotal / (grandTotalAll || 1)) : 0) * 100}%`,
-                        }}
-                        className="bg-emerald-500 h-full"
-                        title="Aprovadas"
-                      />
-                      <div
-                        style={{
-                          width: `${(metrics.pendingTotal > 0 ? (metrics.pendingTotal / (grandTotalAll || 1)) : 0) * 100}%`,
-                        }}
-                        className="bg-amber-400 h-full"
-                        title="Pendentes"
-                      />
-                    </>
-                  ) : (
-                    <div className="w-full bg-slate-200 h-full" />
-                  )}
+                <div className="h-2.5 w-full bg-slate-100 rounded-full overflow-hidden">
+                  <div
+                    style={{
+                      width: `${Math.min(100, project.physicalProgressPercentage)}%`,
+                    }}
+                    className="bg-emerald-500 h-full transition-all duration-300"
+                  />
                 </div>
               </div>
 
-              {/* Detalhamento em chips rápidos */}
-              <div className="grid grid-cols-2 gap-2.5 pt-1">
-                <div className="rounded-lg bg-emerald-50/70 border border-emerald-200/80 p-2.5">
-                  <span className="text-[10px] text-emerald-800 font-semibold block uppercase">
-                    Aprovadas
-                  </span>
-                  <span className="text-sm font-bold font-mono text-emerald-900">
-                    {formatCurrency(metrics.approvedTotal)}
-                  </span>
-                </div>
+              {showCommercial && (
+                <div className="grid grid-cols-2 gap-2.5 pt-1">
+                  <div className="rounded-lg bg-emerald-50/70 border border-emerald-200/80 p-2.5">
+                    <span className="text-[10px] text-emerald-800 font-semibold block uppercase">
+                      Aprovadas
+                    </span>
+                    <span className="text-sm font-bold font-mono text-emerald-900">
+                      {formatCurrency(metrics.approvedTotal)}
+                    </span>
+                  </div>
 
-                <div className="rounded-lg bg-amber-50/70 border border-amber-200/80 p-2.5">
-                  <span className="text-[10px] text-amber-800 font-semibold block uppercase">
-                    Em Análise
-                  </span>
-                  <span className="text-sm font-bold font-mono text-amber-900">
-                    {formatCurrency(metrics.pendingTotal)}
-                  </span>
+                  <div className="rounded-lg bg-amber-50/70 border border-amber-200/80 p-2.5">
+                    <span className="text-[10px] text-amber-800 font-semibold block uppercase">
+                      Em Análise
+                    </span>
+                    <span className="text-sm font-bold font-mono text-amber-900">
+                      {formatCurrency(metrics.pendingTotal)}
+                    </span>
+                  </div>
                 </div>
-              </div>
+              )}
 
-              {/* Informações da Equipe / Acesso */}
               {canViewTeam && (
                 <div className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-3.5 flex items-center justify-between">
                   <div className="flex items-center gap-2.5">
@@ -241,7 +354,8 @@ export const ProjectDashboardTab: React.FC<ProjectDashboardTabProps> = ({
                         Equipe Alocada
                       </span>
                       <span className="text-[11px] text-slate-500">
-                        {activeMembersCount} de {project.maxMembers} membros ativos
+                        {activeMembersCount} de {project.maxMembers} membros
+                        ativos
                       </span>
                     </div>
                   </div>
@@ -262,39 +376,27 @@ export const ProjectDashboardTab: React.FC<ProjectDashboardTabProps> = ({
               )}
             </div>
 
-            {/* Ações Rápidas */}
             <div className="pt-2 border-t border-slate-100 flex flex-col gap-2">
               <Button
                 type="button"
                 onClick={onNavigateToMeasurements}
-                className="w-full bg-slate-900 text-white hover:bg-slate-800 text-xs font-semibold h-9 gap-1.5 shadow-2xs"
+                variant="outline"
+                className="w-full justify-between text-xs h-9 border-slate-200 hover:bg-slate-50"
               >
-                <File className="h-4 w-4 text-amber-400" />
-                <span>Acessar Lista Completa de Medições</span>
-                <ArrowRight className="h-3.5 w-3.5 ml-auto" />
+                <span className="font-semibold text-slate-700">
+                  Ver Todas as Medições ({metrics.totalCount})
+                </span>
+                <ArrowRight className="h-3.5 w-3.5 text-slate-400" />
               </Button>
-
-              {canCreateMeasurement && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => navigate(`/medicoes/nova?projectId=${project.id}`)}
-                  className="w-full text-xs font-semibold h-9 gap-1.5 border-slate-300 text-slate-700 hover:bg-slate-100"
-                >
-                  <Plus className="h-3.5 w-3.5 text-amber-600" />
-                  <span>Nova Medição nesta Obra</span>
-                </Button>
-              )}
             </div>
           </CardContent>
         </Card>
 
-        {/* Painel da Direita: Lançamentos Recentes da Obra (7 cols) */}
         <Card className="lg:col-span-7 border-slate-200/90 bg-white shadow-2xs">
           <CardHeader className="p-5 pb-3 border-b border-slate-100 flex flex-row items-center justify-between">
             <CardTitle className="text-sm font-bold text-slate-900 flex items-center gap-2">
-              <File className="h-4 w-4 text-slate-400" />
-              <span>Últimas Medições Lançadas ({recentMeasurements.length})</span>
+              <Activity className="h-4 w-4 text-amber-600" />
+              <span>Últimos Lançamentos na Obra</span>
             </CardTitle>
 
             <Button
@@ -302,59 +404,77 @@ export const ProjectDashboardTab: React.FC<ProjectDashboardTabProps> = ({
               variant="ghost"
               size="sm"
               onClick={onNavigateToMeasurements}
-              className="text-xs h-7 text-amber-800 hover:text-amber-900 hover:bg-amber-50 gap-1 font-semibold"
+              className="text-xs h-7 text-slate-600 hover:text-slate-900 gap-1 font-semibold"
             >
               <span>Ver todas</span>
               <ArrowRight className="h-3 w-3" />
             </Button>
           </CardHeader>
 
-          <CardContent className="p-4 space-y-2.5">
+          <CardContent className="p-0">
             {recentMeasurements.length === 0 ? (
-              <div className="py-10 text-center space-y-2">
+              <div className="p-10 text-center space-y-2">
                 <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-slate-100 text-slate-400">
                   <File className="h-5 w-5" />
                 </div>
                 <p className="text-xs font-semibold text-slate-700">
-                  Nenhuma medição lançada nesta obra ainda
+                  Nenhuma medição registrada ainda
                 </p>
                 <p className="text-[11px] text-slate-500 max-w-xs mx-auto">
-                  Assim que os profissionais executarem serviços na obra, os registros aparecerão aqui.
+                  Lance a primeira medição vinculada a esta obra para acompanhar
+                  o avanço físico e financeiro.
                 </p>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => navigate(`/medicoes/nova?projectId=${project.id}`)}
+                  className="mt-2 h-8 gap-1.5 text-xs bg-slate-900 text-white hover:bg-slate-800"
+                >
+                  <Plus className="h-3.5 w-3.5 text-amber-400" />
+                  Lançar Medição
+                </Button>
               </div>
             ) : (
-              <div className="space-y-2">
+              <div className="divide-y divide-slate-100">
                 {recentMeasurements.map((m) => (
                   <div
                     key={m.id}
                     onClick={() => navigate(`/medicoes/${m.id}`)}
-                    className="flex flex-col sm:flex-row sm:items-center justify-between p-3 rounded-xl border border-slate-200/80 bg-slate-50/40 hover:bg-slate-50 hover:border-amber-300 transition-colors cursor-pointer gap-2 group"
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault()
+                        navigate(`/medicoes/${m.id}`)
+                      }
+                    }}
+                    className="flex items-center justify-between gap-3 p-4 hover:bg-slate-50/80 transition-colors cursor-pointer"
                   >
-                    <div className="space-y-1 min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-slate-900 text-xs group-hover:text-amber-900 truncate">
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        {m.code && (
+                          <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">
+                            {m.code}
+                          </span>
+                        )}
+                        <p className="text-xs font-bold text-slate-900 truncate">
                           {m.title}
-                        </span>
-                        <MeasurementStatusBadge status={m.status} />
+                        </p>
                       </div>
-
-                      <div className="flex items-center gap-3 text-[11px] text-slate-500">
-                        <span className="flex items-center gap-1">
-                          <User className="h-3 w-3 text-slate-400" />
-                          {m.collaboratorName || "Profissional da Obra"}
-                        </span>
-                        <span className="flex items-center gap-1">
-                          <Calendar className="h-3 w-3 text-slate-400" />
-                          {m.date}
-                        </span>
-                      </div>
+                      <p className="text-[11px] text-slate-500">
+                        {m.collaboratorName || "Profissional"} • {m.date} •{" "}
+                        {m.itemsCount ?? m.items.length}{" "}
+                        {(m.itemsCount ?? m.items.length) === 1
+                          ? "item"
+                          : "itens"}
+                      </p>
                     </div>
 
-                    <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0 pt-1 sm:pt-0 border-t sm:border-t-0 border-slate-100">
-                      <span className="font-mono font-bold text-slate-900 text-xs">
+                    <div className="flex items-center gap-3 shrink-0">
+                      <span className="text-xs font-mono font-bold text-slate-900">
                         {formatCurrency(m.grandTotal)}
                       </span>
-                      <ArrowRight className="h-3.5 w-3.5 text-slate-400 group-hover:text-amber-600 transition-colors" />
+                      <MeasurementStatusBadge status={m.status} />
                     </div>
                   </div>
                 ))}

@@ -1,40 +1,49 @@
-import { useState, useMemo } from "react"
-import { useSmartBack } from "@/hooks/useSmartBack"
+import { useMemo, useState } from "react"
 import {
+  AlertCircle,
+  AlertTriangle,
   ArrowLeft,
   Calendar,
+  FolderKanban,
   MapPin,
   Plus,
   Ruler,
-  FolderKanban,
-  AlertTriangle,
-  AlertCircle,
+  UserCheck,
 } from "lucide-react"
-import { PageContainer } from "@/components/shared/PageContainer"
 import {
   CatalogServicePickerModal,
   type CatalogPickerItem,
 } from "@/components/shared/CatalogServicePickerModal"
+import { PageContainer } from "@/components/shared/PageContainer"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Select } from "@/components/ui/select"
-import { Badge } from "@/components/ui/badge"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { useMeasurementForm } from "./hooks/useMeasurementForm"
+import { Skeleton } from "@/components/ui/skeleton"
+import { useSmartBack } from "@/hooks/useSmartBack"
 import { ClientSelector } from "./components/form/ClientSelector"
-import { ServiceItemRow } from "./components/form/ServiceItemRow"
-import { OutOfScopeServiceCard } from "./components/form/OutOfScopeServiceCard"
 import { OperationalCostsCard } from "./components/form/OperationalCostsCard"
+import { OutOfScopeServiceCard } from "./components/form/OutOfScopeServiceCard"
+import { ServiceItemRow } from "./components/form/ServiceItemRow"
 import { SummaryFooter } from "./components/form/SummaryFooter"
-import { useServicesStore } from "@/stores/servicesStore"
+import { useMeasurementForm } from "./hooks/useMeasurementForm"
 
 export function NewMeasurementPage() {
   const goBack = useSmartBack("/medicoes")
-  const { services: catalogServices } = useServicesStore()
 
   const {
     isEditing,
     isApproved,
+    canSaveDraft,
+    canFinalize,
+    isLoadingInitial,
+    availableServices,
+    units,
+    tenantMembers,
+    canSelectLeader,
+    leaderMembershipId,
+    setLeaderMembershipId,
     title,
     setTitle,
     date,
@@ -82,17 +91,16 @@ export function NewMeasurementPage() {
 
   const hasScope = projectScopeItems.length > 0
 
-  // 1. Interseção de Serviços (Projeto ∩ Membro)
   const inScopeCatalog = useMemo(() => {
-    if (!hasScope) return catalogServices
-    return catalogServices.filter((service) => {
-      return projectScopeItems.some(
+    if (!hasScope) return availableServices
+    return availableServices.filter((service) =>
+      projectScopeItems.some(
         (scope) =>
-          (scope.masterServiceId && scope.masterServiceId === service.id) ||
+          (scope.catalogItemId && scope.catalogItemId === service.id) ||
           scope.serviceName.toLowerCase() === service.name.toLowerCase()
       )
-    })
-  }, [hasScope, catalogServices, projectScopeItems])
+    )
+  }, [hasScope, availableServices, projectScopeItems])
 
   const inScopePickerItems = useMemo<CatalogPickerItem[]>(() => {
     return inScopeCatalog.map((service) => {
@@ -104,8 +112,9 @@ export function NewMeasurementPage() {
         .filter(
           (i) =>
             !i.isOutOfScope &&
-            ((matchedScope?.masterServiceId &&
-              i.masterServiceId === matchedScope.masterServiceId) ||
+            (i.projectScopeItemId === matchedScope?.id ||
+              (matchedScope?.catalogItemId &&
+                i.masterServiceId === matchedScope.catalogItemId) ||
               i.serviceName.toLowerCase() === service.name.toLowerCase())
         )
         .reduce((sum, i) => sum + i.quantity, 0)
@@ -119,7 +128,7 @@ export function NewMeasurementPage() {
         name: service.name,
         category: service.category,
         unit: service.unit,
-        price: service.basePrice,
+        price: service.basePrice ?? 0,
         description: service.description,
         tags: service.complexityTags,
         environment: matchedScope?.environment,
@@ -131,36 +140,45 @@ export function NewMeasurementPage() {
   }, [inScopeCatalog, findScopeItem, scopeItemExecutions, items])
 
   const outOfScopePickerItems = useMemo<CatalogPickerItem[]>(() => {
-    return catalogServices.map((service) => ({
+    return availableServices.map((service) => ({
       id: service.id,
       itemType: service.itemType || "labor",
       name: service.name,
       category: service.category,
       unit: service.unit,
-      price: service.basePrice,
+      price: service.basePrice ?? 0,
       description: service.description,
       tags: service.complexityTags,
     }))
-  }, [catalogServices])
+  }, [availableServices])
 
   const handleSelectService = (picked: CatalogPickerItem) => {
-    const service = catalogServices.find((s) => s.id === picked.id)
+    const service = availableServices.find((s) => s.id === picked.id)
     if (!service) return
     addItemFromService(service)
     setIsServicePickerOpen(false)
   }
 
   const handleSelectOutOfScopeService = (picked: CatalogPickerItem) => {
-    const service = catalogServices.find((s) => s.id === picked.id)
+    const service = availableServices.find((s) => s.id === picked.id)
     if (!service) return
     addOutOfScopeItem(service)
     setIsOutOfScopePickerOpen(false)
   }
 
+  if (isLoadingInitial) {
+    return (
+      <PageContainer className="max-w-5xl space-y-6 pb-20">
+        <Skeleton className="h-14 w-64 rounded-xl" />
+        <Skeleton className="h-56 w-full rounded-2xl" />
+        <Skeleton className="h-64 w-full rounded-2xl" />
+      </PageContainer>
+    )
+  }
+
   return (
     <div className="flex flex-col min-h-full bg-slate-50/60">
       <PageContainer className="flex-1 max-w-5xl space-y-6 pb-6">
-        {/* Top Header */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-slate-200 pb-5">
           <div className="flex items-center gap-3">
             <Button
@@ -175,7 +193,7 @@ export function NewMeasurementPage() {
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-                  {isEditing ? "Editar Medição" : "Nova Medição & Orçamento"}
+                  {isEditing ? "Editar Medição" : "Nova Medição"}
                 </h1>
                 {isEditing && (
                   <Badge className="text-[10px] font-bold bg-blue-600 text-white">
@@ -192,7 +210,6 @@ export function NewMeasurementPage() {
           </div>
         </div>
 
-        {/* Alerta de Medição Aprovada (Bloqueio de Edição) */}
         {isApproved && (
           <div className="flex items-center gap-2.5 rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-900 font-medium">
             <AlertTriangle className="h-5 w-5 text-amber-600 shrink-0" />
@@ -201,7 +218,9 @@ export function NewMeasurementPage() {
                 Esta medição já foi aprovada e liquidada!
               </p>
               <p className="text-[11px] text-amber-800">
-                Para manter a integridade dos pagamentos e da auditoria financeira, medições com status aprovado não podem mais sofrer alterações.
+                Para manter a integridade dos pagamentos e da auditoria
+                financeira, medições aprovadas ou quitadas não podem mais sofrer
+                alterações.
               </p>
             </div>
           </div>
@@ -219,7 +238,6 @@ export function NewMeasurementPage() {
           </CardHeader>
           <CardContent className="p-5 space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-4">
-              {/* Título da Medição (8 cols) */}
               <div className="sm:col-span-8 space-y-1.5">
                 <label className="text-xs font-semibold text-slate-700">
                   Título da Medição <span className="text-rose-500">*</span>
@@ -240,7 +258,6 @@ export function NewMeasurementPage() {
                 )}
               </div>
 
-              {/* Data do Serviço (4 cols) */}
               <div className="sm:col-span-4 space-y-1.5">
                 <label className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
                   <Calendar className="h-3.5 w-3.5 text-slate-400" />
@@ -257,20 +274,22 @@ export function NewMeasurementPage() {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 pt-1">
-              {/* Seleção de Projeto */}
               <div className="sm:col-span-7 space-y-1.5">
                 {requiresProjectSelection ? (
                   <div className="space-y-1.5">
                     <label className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
                       <FolderKanban className="h-3.5 w-3.5 text-amber-600" />
-                      Vincular a qual Projeto? <span className="text-rose-500">*</span>
+                      Vincular a qual Projeto?{" "}
+                      <span className="text-rose-500">*</span>
                     </label>
                     <Select
                       value={projectId}
                       disabled={isApproved}
                       onChange={(e) => handleSelectProject(e.target.value)}
                       className={`bg-white ${
-                        errors.project ? "border-rose-400 focus-visible:ring-rose-400" : ""
+                        errors.project
+                          ? "border-rose-400 focus-visible:ring-rose-400"
+                          : ""
                       }`}
                     >
                       <option value="">
@@ -280,7 +299,8 @@ export function NewMeasurementPage() {
                       </option>
                       {availableProjects.map((proj) => (
                         <option key={proj.id} value={proj.id}>
-                          {proj.title} {proj.clientName ? `(${proj.clientName})` : ""}
+                          {proj.title}{" "}
+                          {proj.clientName ? `(${proj.clientName})` : ""}
                         </option>
                       ))}
                     </Select>
@@ -291,7 +311,8 @@ export function NewMeasurementPage() {
                     )}
                     {clientName && (
                       <p className="text-[11px] text-slate-500">
-                        Cliente da obra: <strong className="text-slate-700">{clientName}</strong>
+                        Cliente da obra:{" "}
+                        <strong className="text-slate-700">{clientName}</strong>
                       </p>
                     )}
                   </div>
@@ -309,7 +330,9 @@ export function NewMeasurementPage() {
                           onChange={(e) => handleSelectProject(e.target.value)}
                           className="bg-white h-9 text-xs"
                         >
-                          <option value="">Sem vínculo específico de obra</option>
+                          <option value="">
+                            Sem vínculo específico de obra
+                          </option>
                           {availableProjects.map((proj) => (
                             <option key={proj.id} value={proj.id}>
                               {proj.title}
@@ -334,11 +357,44 @@ export function NewMeasurementPage() {
                         setIsTeamContext(val)
                       }}
                     />
+
+                    {canSelectLeader &&
+                      isTeamContext &&
+                      tenantMembers.length > 0 && (
+                        <div className="space-y-1.5">
+                          <label className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
+                            <UserCheck className="h-3.5 w-3.5 text-slate-400" />
+                            Responsável / Encarregado (Opcional)
+                          </label>
+                          <Select
+                            value={leaderMembershipId}
+                            disabled={isApproved}
+                            onChange={(e) =>
+                              setLeaderMembershipId(e.target.value)
+                            }
+                            className="bg-white h-9 text-xs"
+                          >
+                            <option value="">
+                              Usar usuário atual / automático
+                            </option>
+                            {tenantMembers.map((m) => (
+                              <option key={m.id} value={m.id}>
+                                {m.displayName} (
+                                {m.role === "PROJECT_SUPERVISOR"
+                                  ? "Encarregado"
+                                  : m.role === "MEMBER"
+                                    ? "Instalador"
+                                    : "Gestor"}
+                                )
+                              </option>
+                            ))}
+                          </Select>
+                        </div>
+                      )}
                   </div>
                 )}
               </div>
 
-              {/* Local / Endereço da Obra (5 cols) */}
               <div className="sm:col-span-5 space-y-1.5">
                 <label className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
                   <MapPin className="h-3.5 w-3.5 text-slate-400" />
@@ -356,7 +412,7 @@ export function NewMeasurementPage() {
           </CardContent>
         </Card>
 
-        {/* BLOCO 2: Itens da Medição (Serviços e Materiais) */}
+        {/* BLOCO 2: Itens da Medição */}
         <Card className="border-slate-200/90 shadow-2xs bg-white">
           <CardHeader className="p-5 pb-3 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <CardTitle className="text-sm font-bold text-slate-900 flex items-center gap-2">
@@ -429,7 +485,7 @@ export function NewMeasurementPage() {
                   <p className="text-xs text-slate-500 max-w-sm mx-auto mt-1">
                     {hasScope
                       ? "Esta obra possui escopo definido. Adicione serviços previstos ou lance serviços extras fora de escopo se necessário."
-                      : "Clique em '+ Adicionar Serviço' para selecionar itens do catálogo base (cortes, assentamento, polimento)."}
+                      : "Clique em '+ Adicionar Serviço' para selecionar itens do catálogo."}
                   </p>
                 </div>
                 {!isApproved && (
@@ -475,6 +531,7 @@ export function NewMeasurementPage() {
                         key={item.id}
                         index={idx}
                         item={item}
+                        units={units}
                         onUpdate={updateItem}
                         onUpdateAuditField={updateItemAuditField}
                         onRemove={removeItem}
@@ -493,6 +550,7 @@ export function NewMeasurementPage() {
                       key={item.id}
                       index={idx}
                       item={item}
+                      units={units}
                       scopeItem={matchedScope}
                       otherExecutedInProject={otherExecuted}
                       onUpdate={updateItem}
@@ -507,7 +565,7 @@ export function NewMeasurementPage() {
           </CardContent>
         </Card>
 
-        {/* BLOCO 3: Custos Operacionais & Despesas de Campo */}
+        {/* BLOCO 3: Custos Operacionais */}
         <div>
           <OperationalCostsCard
             costs={operationalCosts}
@@ -528,6 +586,8 @@ export function NewMeasurementPage() {
           costsTotal={costsTotal}
           grandTotal={grandTotal}
           isSubmitting={isSubmitting}
+          canSaveDraft={canSaveDraft}
+          canFinalize={canFinalize}
           onSaveDraft={handleSaveDraft}
           onFinalize={handleFinalizeAndShare}
         />
@@ -539,7 +599,6 @@ export function NewMeasurementPage() {
         </div>
       )}
 
-      {/* Modal / Diálogo: Selecionar Serviço do Escopo ou Geral */}
       <CatalogServicePickerModal
         open={isServicePickerOpen}
         onOpenChange={setIsServicePickerOpen}
@@ -561,10 +620,11 @@ export function NewMeasurementPage() {
               <AlertTriangle className="h-7 w-7 text-amber-600 mx-auto" />
               <div>
                 <h5 className="text-xs sm:text-sm font-bold text-amber-950">
-                  Nenhum serviço do seu catálogo coincide com o escopo desta obra
+                  Nenhum serviço do catálogo coincide com o escopo desta obra
                 </h5>
                 <p className="text-[11px] sm:text-xs text-amber-900/80 mt-1 max-w-md mx-auto">
-                  Os serviços cadastrados na sua tabela individual são diferentes dos itens previstos para esta obra. Caso tenha executado um serviço extra, você pode lançá-lo como item fora de escopo.
+                  Caso tenha executado um serviço extra não previsto na obra,
+                  você pode lançá-lo como item fora de escopo.
                 </p>
               </div>
               <Button
@@ -602,13 +662,12 @@ export function NewMeasurementPage() {
         }
       />
 
-      {/* Modal / Diálogo: Lançar Serviço Extra (Fora de Escopo) */}
       <CatalogServicePickerModal
         open={isOutOfScopePickerOpen}
         onOpenChange={setIsOutOfScopePickerOpen}
         variant="out-of-scope"
         title="Lançar Serviço Extra (Fora de Escopo)"
-        description="Selecione o serviço, material ou diária do seu catálogo. Como este item não consta no escopo previsto da obra, será obrigatório anexar foto de evidência e justificativa detalhada."
+        description="Selecione o serviço, material ou diária do catálogo. Como este item não consta no escopo previsto da obra, será obrigatório anexar foto de evidência e justificativa detalhada."
         items={outOfScopePickerItems}
         onSelect={handleSelectOutOfScopeService}
         footerAction={{

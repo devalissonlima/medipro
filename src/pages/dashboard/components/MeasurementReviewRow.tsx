@@ -1,40 +1,48 @@
 import { useState } from "react"
 import {
+  Calendar,
+  Car,
+  Check,
   ChevronDown,
   ChevronUp,
-  Check,
-  RotateCcw,
-  Car,
   MapPin,
-  Calendar,
+  RotateCcw,
 } from "lucide-react"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { MeasurementStatusBadge } from "@/pages/measurements/components/MeasurementStatusBadge"
-import { MeasurementDetailView } from "./MeasurementDetailView"
 import type { Measurement } from "@/types/measurement"
 import { formatCurrency } from "@/utils/calculations"
+import { isMeasurementPendingStatus } from "@/utils/measurementMappers"
+import { MeasurementDetailView } from "./MeasurementDetailView"
 
 interface MeasurementReviewRowProps {
   measurement: Measurement
   isSelected: boolean
+  isReviewing?: boolean
   onToggleSelect: (id: string) => void
-  onApprove: (id: string) => void
+  onApprove: (
+    id: string,
+    itemDecisions?: Record<string, "approved" | "rejected" | undefined>
+  ) => void
   onRequestRework: (id: string) => void
 }
 
 export function MeasurementReviewRow({
   measurement,
   isSelected,
+  isReviewing = false,
   onToggleSelect,
   onApprove,
   onRequestRework,
 }: MeasurementReviewRowProps) {
   const [isExpanded, setIsExpanded] = useState(false)
 
-  const isPending = measurement.status === "pending"
-  const hasCosts = measurement.operationalCosts && measurement.costsTotal > 0
+  const isPending = isMeasurementPendingStatus(measurement.status)
+  const itemsCount = measurement.itemsCount ?? measurement.items.length
+  const hasCosts =
+    (measurement.costsCount ?? 0) > 0 || measurement.costsTotal > 0
 
   const collaboratorInitials = (
     measurement.collaboratorName ||
@@ -45,6 +53,7 @@ export function MeasurementReviewRow({
     .map((n) => n[0])
     .slice(0, 2)
     .join("")
+    .toUpperCase()
 
   return (
     <div
@@ -54,11 +63,8 @@ export function MeasurementReviewRow({
           : "border-slate-200/90 bg-white hover:border-slate-300 shadow-2xs"
       }`}
     >
-      {/* Linha Compacta Principal */}
       <div className="flex flex-col md:flex-row items-start md:items-center justify-between p-3.5 sm:p-4 gap-3">
-        {/* Checkbox + Colaborador + Medição */}
         <div className="flex items-center gap-3 min-w-0 flex-1">
-          {/* Checkbox de Seleção em Lote */}
           <div className="flex items-center pt-0.5 sm:pt-0">
             <Input
               type="checkbox"
@@ -70,8 +76,10 @@ export function MeasurementReviewRow({
             />
           </div>
 
-          {/* Avatar do Liderado */}
-          <Avatar size="sm" className="shrink-0 border border-slate-200 bg-slate-100 font-bold text-slate-700">
+          <Avatar
+            size="sm"
+            className="shrink-0 border border-slate-200 bg-slate-100 font-bold text-slate-700"
+          >
             <AvatarImage
               src={measurement.collaboratorAvatar}
               alt={measurement.collaboratorName}
@@ -79,9 +87,13 @@ export function MeasurementReviewRow({
             <AvatarFallback>{collaboratorInitials}</AvatarFallback>
           </Avatar>
 
-          {/* Dados da Medição & Obra */}
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
+              {measurement.code && (
+                <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">
+                  {measurement.code}
+                </span>
+              )}
               <span className="font-bold text-slate-900 text-sm truncate max-w-sm">
                 {measurement.title}
               </span>
@@ -104,9 +116,8 @@ export function MeasurementReviewRow({
                 {measurement.date}
               </span>
 
-              {/* Badges de Composição Resumida */}
               <span className="inline-flex items-center rounded-md bg-slate-100 px-1.5 py-0.2 text-[10px] font-semibold text-slate-600">
-                {measurement.items.length} {measurement.items.length === 1 ? "serviço" : "serviços"}
+                {itemsCount} {itemsCount === 1 ? "serviço" : "serviços"}
               </span>
 
               {hasCosts && (
@@ -119,9 +130,7 @@ export function MeasurementReviewRow({
           </div>
         </div>
 
-        {/* Valor + Status + Ações Rápidas */}
         <div className="flex items-center justify-between md:justify-end gap-3 w-full md:w-auto pt-2 md:pt-0 border-t md:border-t-0 border-slate-100">
-          {/* Valor Total em Destaque */}
           <div className="text-left md:text-right">
             <span className="text-xs text-slate-400 block font-medium">
               Valor Total:
@@ -131,18 +140,17 @@ export function MeasurementReviewRow({
             </span>
           </div>
 
-          {/* Status Badge */}
           <div className="shrink-0">
             <MeasurementStatusBadge status={measurement.status} />
           </div>
 
-          {/* Ações Rápidas do Gestor */}
           <div className="flex items-center gap-1 shrink-0">
             {isPending && (
               <>
                 <Button
                   variant="ghost"
                   size="sm"
+                  disabled={isReviewing}
                   onClick={() => onApprove(measurement.id)}
                   className="h-8 w-8 p-0 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 rounded-lg"
                   title="Aprovação rápida"
@@ -153,6 +161,7 @@ export function MeasurementReviewRow({
                 <Button
                   variant="ghost"
                   size="sm"
+                  disabled={isReviewing}
                   onClick={() => onRequestRework(measurement.id)}
                   className="h-8 w-8 p-0 text-orange-600 hover:text-orange-700 hover:bg-orange-50 rounded-lg"
                   title="Solicitar ajuste / revisão"
@@ -162,7 +171,6 @@ export function MeasurementReviewRow({
               </>
             )}
 
-            {/* Expandir / Recolher */}
             <Button
               variant="ghost"
               size="sm"
@@ -185,7 +193,6 @@ export function MeasurementReviewRow({
         </div>
       </div>
 
-      {/* Painel Expandido Inline para Auditoria Completa */}
       {isExpanded && (
         <MeasurementDetailView
           measurement={measurement}
