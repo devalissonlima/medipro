@@ -1,16 +1,15 @@
-import {
-  Plus,
-} from "lucide-react"
+import { Plus } from "lucide-react"
 import { PageContainer } from "@/components/shared/PageContainer"
 import { PageHeader } from "@/components/shared/PageHeader"
 import { Button } from "@/components/ui/button"
-import { ClientMetrics } from "./components/ClientMetrics"
-import { ClientFilters } from "./components/ClientFilters"
+import { Skeleton } from "@/components/ui/skeleton"
 import { ClientCard } from "./components/ClientCard"
-import { ClientTable } from "./components/ClientTable"
+import { ClientFilters } from "./components/ClientFilters"
 import { ClientFormModal } from "./components/ClientFormModal"
 import { ClientHistoryDrawer } from "./components/ClientHistoryDrawer"
+import { ClientMetrics } from "./components/ClientMetrics"
 import { ClientsEmptyState } from "./components/ClientsEmptyState"
+import { ClientTable } from "./components/ClientTable"
 import { useClients } from "./hooks/useClients"
 
 export function ClientsPage() {
@@ -22,57 +21,76 @@ export function ClientsPage() {
     setSearchQuery,
     typeFilter,
     setTypeFilter,
+    statusFilter,
+    setStatusFilter,
     typeCounts,
     viewMode,
     setViewMode,
+    isLoading,
+    canManageClients,
+    isFormOpen,
+    editingClient,
+    historyClient,
+    togglingStatusId,
     openCreateModal,
     openEditModal,
     openHistoryDrawer,
-    deleteClient,
+    closeModals,
+    toggleClientStatus,
     handleCreateMeasurementForClient,
     clearFilters,
   } = useClients()
 
   return (
     <PageContainer className="space-y-6 pb-24">
-      {/* Cabeçalho do Módulo */}
       <PageHeader
         title="Meus Clientes"
-        description="Mini CRM operacional para autônomos e empreiteiras. Centralize os contatos, endereços de obras e histórico consolidado de medições."
+        description="Centralize os contatos, endereços de obras e histórico consolidado de medições, orçamentos e projetos."
         actions={
-          <Button
-            type="button"
-            onClick={openCreateModal}
-            className="gap-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold h-10 px-4 shadow-sm"
-          >
-            <Plus className="h-4 w-4 text-amber-400" />
-            <span>Novo Cliente</span>
-          </Button>
+          canManageClients ? (
+            <Button
+              type="button"
+              onClick={openCreateModal}
+              className="gap-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold h-10 px-4 shadow-sm"
+            >
+              <Plus className="h-4 w-4 text-amber-400" />
+              <span>Novo Cliente</span>
+            </Button>
+          ) : undefined
         }
       />
 
-      {/* 1. KPIs Rápidos do Topo */}
-      <ClientMetrics metrics={metrics} />
+      <ClientMetrics metrics={metrics} isLoading={isLoading} />
 
-      {/* 2. Barra de Ferramentas e Filtros */}
       <ClientFilters
         searchQuery={searchQuery}
         typeFilter={typeFilter}
+        statusFilter={statusFilter}
         typeCounts={typeCounts}
         viewMode={viewMode}
         onSearchChange={setSearchQuery}
         onTypeChange={setTypeFilter}
+        onStatusChange={setStatusFilter}
         onViewModeChange={setViewMode}
-        onOpenCreate={openCreateModal}
         onClearFilters={clearFilters}
       />
 
-      {/* 3. Listagem de Clientes (Grid ou Tabela) */}
-      {clients.length === 0 ? (
+      {isLoading ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          {Array.from({ length: 6 }).map((_, idx) => (
+            <Skeleton key={idx} className="h-60 w-full rounded-xl" />
+          ))}
+        </div>
+      ) : clients.length === 0 ? (
         <ClientsEmptyState
           onClearFilters={clearFilters}
           onOpenCreate={openCreateModal}
-          isFiltered={searchQuery !== "" || typeFilter !== "all"}
+          canManage={canManageClients}
+          isFiltered={
+            searchQuery !== "" ||
+            typeFilter !== "all" ||
+            statusFilter !== "all"
+          }
         />
       ) : (
         <div className="space-y-3">
@@ -91,30 +109,42 @@ export function ClientsPage() {
                 <ClientCard
                   key={client.id}
                   client={client}
+                  canManage={canManageClients}
+                  isTogglingStatus={togglingStatusId === client.id}
                   onEdit={openEditModal}
                   onOpenHistory={openHistoryDrawer}
                   onCreateMeasurement={handleCreateMeasurementForClient}
-                  onDelete={deleteClient}
+                  onToggleStatus={toggleClientStatus}
                 />
               ))}
             </div>
           ) : (
             <ClientTable
               clients={clients}
+              canManage={canManageClients}
+              togglingStatusId={togglingStatusId}
               onEdit={openEditModal}
               onOpenHistory={openHistoryDrawer}
               onCreateMeasurement={handleCreateMeasurementForClient}
-              onDelete={deleteClient}
+              onToggleStatus={toggleClientStatus}
             />
           )}
         </div>
       )}
 
-      {/* Modal de Cadastro / Edição */}
-      <ClientFormModal />
+      {canManageClients && (
+        <ClientFormModal
+          open={isFormOpen}
+          editingClient={editingClient}
+          onClose={closeModals}
+        />
+      )}
 
-      {/* Drawer / Modal de Histórico de Medições do Cliente */}
-      <ClientHistoryDrawer />
+      <ClientHistoryDrawer
+        client={historyClient}
+        canManage={canManageClients}
+        onClose={closeModals}
+      />
     </PageContainer>
   )
 }

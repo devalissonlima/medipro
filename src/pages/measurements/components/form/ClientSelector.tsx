@@ -1,9 +1,11 @@
-import { useState, useRef, useEffect } from "react"
-import { Building2, Plus, Check, UserCheck, Shield, ChevronDown } from "lucide-react"
-import { Input } from "@/components/ui/input"
-import { Button } from "@/components/ui/button"
+import { useEffect, useMemo, useRef, useState } from "react"
+import { Building2, Check, ChevronDown, Plus, Shield, UserCheck } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
-import { useClientsStore } from "@/stores/clientsStore"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { useToast } from "@/components/ui/use-toast"
+import { useClientsList, useCreateClient } from "@/hooks/api/useClients"
+import { getApiErrorMessage } from "@/lib/fetchApi"
 
 interface ClientSelectorProps {
   clientId: string
@@ -22,7 +24,19 @@ export function ClientSelector({
   onSelectClient,
   onToggleTeamContext,
 }: ClientSelectorProps) {
-  const { clients, createQuickClient } = useClientsStore()
+  const { toast } = useToast()
+  const { data: clientsPage } = useClientsList({
+    page: 1,
+    pageSize: 100,
+    status: "active",
+  })
+  const createClientMutation = useCreateClient()
+
+  const clients = useMemo(
+    () => clientsPage?.items ?? [],
+    [clientsPage?.items]
+  )
+
   const [searchTerm, setSearchTerm] = useState(clientName)
   const [isOpen, setIsOpen] = useState(false)
   const [showQuickCreate, setShowQuickCreate] = useState(false)
@@ -30,15 +44,16 @@ export function ClientSelector({
 
   const containerRef = useRef<HTMLDivElement>(null)
 
-  // Sincroniza searchTerm quando clientName muda externamente
   useEffect(() => {
     setSearchTerm(clientName)
   }, [clientName])
 
-  // Fecha dropdown ao clicar fora
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(e.target as Node)
+      ) {
         setIsOpen(false)
       }
     }
@@ -46,9 +61,15 @@ export function ClientSelector({
     return () => document.removeEventListener("mousedown", handleClickOutside)
   }, [])
 
-  const filteredClients = clients.filter((c) =>
-    c.name.toLowerCase().includes(searchTerm.toLowerCase())
-  )
+  const filteredClients = useMemo(() => {
+    const q = searchTerm.toLowerCase().trim()
+    if (!q) return clients
+    return clients.filter(
+      (c) =>
+        c.name.toLowerCase().includes(q) ||
+        (c.companyName?.toLowerCase().includes(q) ?? false)
+    )
+  }, [clients, searchTerm])
 
   const handleSelect = (id: string, name: string) => {
     onSelectClient(id, name)
@@ -56,20 +77,33 @@ export function ClientSelector({
     setIsOpen(false)
   }
 
-  const handleCreateQuick = () => {
-    if (!searchTerm.trim()) return
-    const newClient = createQuickClient({
-      name: searchTerm.trim(),
-      whatsapp: quickPhone || "(11) 99999-0000",
-    })
-    handleSelect(newClient.id, newClient.name)
-    setShowQuickCreate(false)
-    setQuickPhone("")
+  const handleCreateQuick = async () => {
+    if (!searchTerm.trim() || createClientMutation.isPending) return
+    try {
+      const created = await createClientMutation.mutateAsync({
+        name: searchTerm.trim(),
+        clientType: "residential",
+        phone: quickPhone.trim() || "(11) 99999-0000",
+      })
+      const displayName = created.companyName || created.name
+      handleSelect(created.id, displayName)
+      setShowQuickCreate(false)
+      setQuickPhone("")
+      toast({
+        title: "Cliente cadastrado",
+        description: `${displayName} foi adicionado e selecionado.`,
+      })
+    } catch (err) {
+      toast({
+        variant: "destructive",
+        title: "Erro ao cadastrar cliente",
+        description: getApiErrorMessage(err),
+      })
+    }
   }
 
   return (
     <div className="space-y-3" ref={containerRef}>
-      {/* Context Switcher (Autônomo x Equipe de Campo) */}
       <div className="flex items-center justify-between">
         <label className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
           <Building2 className="h-4 w-4 text-slate-500" />
@@ -106,7 +140,6 @@ export function ClientSelector({
       </div>
 
       {isTeamContext ? (
-        /* Modo Membro de Equipe: Destinatário travado com aviso claro */
         <div className="flex items-center justify-between rounded-xl border border-blue-200 bg-blue-50/70 p-3.5 text-xs text-blue-900">
           <div className="flex items-center gap-2.5">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-600 text-white shadow-xs">
@@ -117,7 +150,8 @@ export function ClientSelector({
                 Enviando diretamente para a Liderança
               </p>
               <p className="text-[11px] text-blue-700">
-                A medição será protocolada no painel do Gestor para conferência e aprovação quinzenal.
+                A medição será protocolada no painel do Gestor para conferência
+                e aprovação.
               </p>
             </div>
           </div>
@@ -126,7 +160,6 @@ export function ClientSelector({
           </Badge>
         </div>
       ) : (
-        /* Modo Autônomo: Autocomplete integrado ao mini CRM */
         <div className="relative">
           <div className="relative">
             <Input
@@ -145,14 +178,22 @@ export function ClientSelector({
             <ChevronDown className="pointer-events-none absolute right-3 top-3 h-4 w-4 text-slate-400" />
           </div>
 
-          {error && <p className="text-[11px] text-rose-500 font-medium mt-1">{error}</p>}
+          {error && (
+            <p className="text-[11px] text-rose-500 font-medium mt-1">
+              {error}
+            </p>
+          )}
 
-          {/* Dropdown de Clientes */}
           {isOpen && (
             <div className="absolute top-full left-0 right-0 z-30 mt-1 max-h-60 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl">
               {filteredClients.length > 0 ? (
                 filteredClients.map((client) => {
                   const isSelected = client.id === clientId
+                  const displayName = client.companyName
+                    ? `${client.name} (${client.companyName})`
+                    : client.name
+                  const addr = client.primaryAddress
+
                   return (
                     <Button
                       key={client.id}
@@ -168,18 +209,16 @@ export function ClientSelector({
                     >
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2">
-                          <UserCheck className="h-3.5 w-3.5 text-slate-400" />
+                          <UserCheck className="h-3.5 w-3.5 text-slate-400 shrink-0" />
                           <span className="font-medium text-slate-900 truncate">
-                            {client.name}
+                            {displayName}
                           </span>
                         </div>
-                        {client.address && (
+                        {addr && (
                           <span className="text-[11px] text-slate-400 block truncate pl-5">
-                            {typeof client.address === "string"
-                              ? client.address
-                              : [client.address.street, client.address.city]
-                                  .filter(Boolean)
-                                  .join(", ")}
+                            {[addr.street, addr.city]
+                              .filter(Boolean)
+                              .join(", ")}
                           </span>
                         )}
                       </div>
@@ -195,15 +234,14 @@ export function ClientSelector({
                 </div>
               )}
 
-              {/* Botão de Cadastro Inline Rápido com 1 clique */}
               <div className="border-t border-slate-100 p-2 mt-1">
                 {showQuickCreate ? (
                   <div className="space-y-2 pt-1 animate-in fade-in">
                     <p className="text-[11px] font-semibold text-slate-700">
-                      Cadastrar "{searchTerm}" no Mini CRM:
+                      Cadastrar "{searchTerm || "Novo Cliente"}":
                     </p>
                     <Input
-                      placeholder="WhatsApp (ex: 11 99999-8888)"
+                      placeholder="Telefone / WhatsApp (ex: (11) 99999-8888)"
                       value={quickPhone}
                       onChange={(e) => setQuickPhone(e.target.value)}
                       className="h-8 text-xs"
@@ -214,6 +252,7 @@ export function ClientSelector({
                         type="button"
                         variant="ghost"
                         size="sm"
+                        disabled={createClientMutation.isPending}
                         className="h-7 text-xs px-2 text-slate-500"
                         onClick={() => setShowQuickCreate(false)}
                       >
@@ -222,10 +261,15 @@ export function ClientSelector({
                       <Button
                         type="button"
                         size="sm"
+                        disabled={
+                          createClientMutation.isPending || !searchTerm.trim()
+                        }
                         className="h-7 text-xs px-3 bg-slate-900 text-white hover:bg-slate-800"
                         onClick={handleCreateQuick}
                       >
-                        Salvar e Selecionar
+                        {createClientMutation.isPending
+                          ? "Salvando..."
+                          : "Salvar e Selecionar"}
                       </Button>
                     </div>
                   </div>

@@ -1,14 +1,8 @@
-import type { Measurement } from "@/types/measurement"
-import type { Budget } from "@/types/budget"
-
 export interface DateGroup<T> {
   id: string
   label: string
   items: T[]
 }
-
-export type MeasurementDateGroup = DateGroup<Measurement>
-export type BudgetDateGroup = DateGroup<Budget>
 
 const PT_BR_MONTHS = [
   "Janeiro",
@@ -25,7 +19,7 @@ const PT_BR_MONTHS = [
   "Dezembro",
 ]
 
-function parseToLocalMidnight(dateStr?: string): Date {
+function parseToLocalMidnight(dateStr?: string | null): Date {
   if (!dateStr) {
     const now = new Date()
     return new Date(now.getFullYear(), now.getMonth(), now.getDate())
@@ -57,10 +51,7 @@ function parseToLocalMidnight(dateStr?: string): Date {
   return new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate())
 }
 
-/**
- * Formata uma string ISO ou YYYY-MM-DD para DD/MM/YYYY respeitando o dia calendário local.
- */
-export function formatShortDatePtBr(dateStr?: string): string {
+export function formatShortDatePtBr(dateStr?: string | null): string {
   if (!dateStr) return "—"
   const d = parseToLocalMidnight(dateStr)
   const day = String(d.getDate()).padStart(2, "0")
@@ -69,18 +60,10 @@ export function formatShortDatePtBr(dateStr?: string): string {
   return `${day}/${month}/${year}`
 }
 
-/**
- * Motor genérico de agrupamento temporal estilo Outlook:
- * 1. "Hoje"
- * 2. "Ontem"
- * 3. "Últimos 7 dias" (entre 2 e 7 dias atrás)
- * 4. Agrupamento Mensal ("Novembro de 2026", "Outubro de 2026", etc.)
- * Não retorna grupos vazios.
- */
 function groupItemsByDate<T>(
   items: T[],
-  getReferenceDateStr: (item: T) => string | undefined,
-  getTieBreakerStr: (item: T) => string | undefined,
+  getReferenceDateStr: (item: T) => string | undefined | null,
+  getTieBreakerStr: (item: T) => string | undefined | null,
   referenceDate: Date = new Date()
 ): DateGroup<T>[] {
   if (!items || items.length === 0) return []
@@ -99,7 +82,6 @@ function groupItemsByDate<T>(
     { sortKey: number; label: string; items: T[] }
   >()
 
-  // Ordena todos os itens do mais recente para o mais antigo antes de agrupar
   const sorted = [...items].sort((a, b) => {
     const refA = getReferenceDateStr(a)
     const refB = getReferenceDateStr(b)
@@ -147,21 +129,11 @@ function groupItemsByDate<T>(
   const result: DateGroup<T>[] = []
 
   if (todayItems.length > 0) {
-    result.push({
-      id: "today",
-      label: "Hoje",
-      items: todayItems,
-    })
+    result.push({ id: "today", label: "Hoje", items: todayItems })
   }
-
   if (yesterdayItems.length > 0) {
-    result.push({
-      id: "yesterday",
-      label: "Ontem",
-      items: yesterdayItems,
-    })
+    result.push({ id: "yesterday", label: "Ontem", items: yesterdayItems })
   }
-
   if (last7DaysItems.length > 0) {
     result.push({
       id: "last_7_days",
@@ -187,30 +159,25 @@ function groupItemsByDate<T>(
   return result
 }
 
-/**
- * Classifica cada medição nos grupos temporais estilo Outlook,
- * considerando data da última alteração ou lançamento.
- */
-export function groupMeasurementsByDate(
-  measurements: Measurement[],
-  referenceDate: Date = new Date()
-): MeasurementDateGroup[] {
+export function groupMeasurementsByDate<
+  T extends {
+    updatedAt?: string | null
+    createdAt: string
+    referenceDate?: string | null
+    date?: string | null
+  },
+>(measurements: T[], referenceDate: Date = new Date()): DateGroup<T>[] {
   return groupItemsByDate(
     measurements,
-    (m) => m.updatedAt || m.date || m.createdAt,
+    (m) => m.updatedAt || m.referenceDate || m.date || m.createdAt,
     (m) => m.createdAt,
     referenceDate
   )
 }
 
-/**
- * Classifica cada orçamento nos grupos temporais estilo Outlook,
- * considerando data de última alteração ou geração (updatedAt || createdAt).
- */
-export function groupBudgetsByDate(
-  budgets: Budget[],
-  referenceDate: Date = new Date()
-): BudgetDateGroup[] {
+export function groupBudgetsByDate<
+  T extends { updatedAt?: string | null; createdAt: string },
+>(budgets: T[], referenceDate: Date = new Date()): DateGroup<T>[] {
   return groupItemsByDate(
     budgets,
     (b) => b.updatedAt || b.createdAt,

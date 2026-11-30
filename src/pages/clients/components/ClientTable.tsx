@@ -1,15 +1,23 @@
-import { useState } from "react"
 import {
   Building2,
-  MessageCircle,
-  Mail,
-  Pencil,
-  Trash2,
-  Plus,
   History,
+  Mail,
   MapPin,
+  MessageCircle,
   MoreHorizontal,
+  Pencil,
+  Plus,
+  Power,
 } from "lucide-react"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import {
   Table,
   TableBody,
@@ -18,15 +26,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
-import {
-  DropdownMenu,
-  DropdownMenuTrigger,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-} from "@/components/ui/dropdown-menu"
 import { useAuthStore } from "@/stores/authStore"
 import type { Client } from "@/types/client"
 import { CLIENT_TYPE_CONFIG } from "@/types/client"
@@ -34,20 +33,23 @@ import { formatCurrency } from "@/utils/calculations"
 
 interface ClientTableProps {
   clients: Client[]
+  canManage: boolean
+  togglingStatusId: string | null
   onEdit: (client: Client) => void
   onOpenHistory: (client: Client) => void
   onCreateMeasurement: (client: Client) => void
-  onDelete: (id: string) => void
+  onToggleStatus: (client: Client) => void
 }
 
 export function ClientTable({
   clients,
+  canManage,
+  togglingStatusId,
   onEdit,
   onOpenHistory,
   onCreateMeasurement,
-  onDelete,
+  onToggleStatus,
 }: ClientTableProps) {
-  const [deletingId, setDeletingId] = useState<string | null>(null)
   const user = useAuthStore((state) => state.user)
   const isSolo = user?.role === "SOLO"
 
@@ -60,7 +62,7 @@ export function ClientTable({
               Cliente & Empresa
             </TableHead>
             <TableHead className="font-semibold text-slate-700 text-xs w-36">
-              Categoria
+              Categoria & Status
             </TableHead>
             <TableHead className="font-semibold text-slate-700 text-xs w-48">
               Contatos
@@ -68,7 +70,7 @@ export function ClientTable({
             <TableHead className="font-semibold text-slate-700 text-xs">
               Cidade / Localidade
             </TableHead>
-            <TableHead className="font-semibold text-slate-700 text-xs text-center w-28">
+            <TableHead className="font-semibold text-slate-700 text-xs text-center w-24">
               Medições
             </TableHead>
             <TableHead className="font-semibold text-slate-700 text-xs text-right w-36">
@@ -84,19 +86,24 @@ export function ClientTable({
           {clients.map((client) => {
             const typeConfig =
               CLIENT_TYPE_CONFIG[client.type] || CLIENT_TYPE_CONFIG.residential
+            const isActive = client.status === "active"
             const cleanPhone = client.phone.replace(/\D/g, "")
             const whatsappUrl = `https://wa.me/55${cleanPhone}`
+            const isToggling = togglingStatusId === client.id
 
             const cityLocation = client.address
-              ? `${client.address.city}${client.address.state ? `/${client.address.state}` : ""}`
-              : "São Paulo/SP"
+              ? `${client.address.city}${
+                  client.address.state ? `/${client.address.state}` : ""
+                }`
+              : "Sem endereço"
 
             return (
               <TableRow
                 key={client.id}
-                className="hover:bg-slate-50/70 transition-colors border-b border-slate-100"
+                className={`hover:bg-slate-50/70 transition-colors border-b border-slate-100 ${
+                  !isActive ? "opacity-75" : ""
+                }`}
               >
-                {/* Nome & Empresa */}
                 <TableCell className="py-3.5">
                   <div className="space-y-0.5">
                     <Button
@@ -111,23 +118,32 @@ export function ClientTable({
                     {client.companyName && (
                       <p className="text-xs text-slate-500 flex items-center gap-1">
                         <Building2 className="h-3 w-3 text-slate-400 shrink-0" />
-                        <span className="truncate max-w-xs">{client.companyName}</span>
+                        <span className="truncate max-w-xs">
+                          {client.companyName}
+                        </span>
                       </p>
                     )}
                   </div>
                 </TableCell>
 
-                {/* Categoria */}
                 <TableCell className="py-3.5">
-                  <Badge
-                    variant="outline"
-                    className={`text-xs font-semibold px-2 py-0.5 rounded-full ${typeConfig.badgeClass}`}
-                  >
-                    {typeConfig.label}
-                  </Badge>
+                  <div className="flex flex-col items-start gap-1">
+                    <Badge
+                      variant="outline"
+                      className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${typeConfig.badgeClass}`}
+                    >
+                      {typeConfig.label}
+                    </Badge>
+                    <span
+                      className={`text-[10px] font-semibold ${
+                        isActive ? "text-emerald-700" : "text-slate-500"
+                      }`}
+                    >
+                      {isActive ? "● Ativo" : "○ Inativo"}
+                    </span>
+                  </div>
                 </TableCell>
 
-                {/* Contatos */}
                 <TableCell className="py-3.5">
                   <div className="space-y-1">
                     <a
@@ -151,7 +167,6 @@ export function ClientTable({
                   </div>
                 </TableCell>
 
-                {/* Localidade */}
                 <TableCell className="py-3.5 text-xs text-slate-600">
                   <div className="flex items-center gap-1">
                     <MapPin className="h-3.5 w-3.5 text-slate-400 shrink-0" />
@@ -164,87 +179,74 @@ export function ClientTable({
                   )}
                 </TableCell>
 
-                {/* Medições */}
                 <TableCell className="py-3.5 text-center">
                   <span className="inline-flex items-center justify-center rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700">
                     {client.totalMeasurementsCount}
                   </span>
                 </TableCell>
 
-                {/* Total Faturado */}
                 <TableCell className="py-3.5 text-right font-mono">
                   <span className="font-bold text-slate-900 text-sm">
                     {formatCurrency(client.totalBilledAmount)}
                   </span>
                 </TableCell>
 
-                {/* Ações via DropdownMenu */}
                 <TableCell className="py-3.5 text-center">
-                  {deletingId === client.id ? (
-                    <div className="flex items-center justify-center gap-1 animate-in fade-in">
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
                       <Button
+                        type="button"
                         variant="ghost"
-                        size="sm"
-                        className="h-7 text-xs px-2"
-                        onClick={() => setDeletingId(null)}
+                        size="icon"
+                        disabled={isToggling}
+                        className="h-8 w-8 text-slate-500 hover:text-slate-900 hover:bg-slate-100"
+                        title="Ações do cliente"
                       >
-                        Não
+                        <MoreHorizontal className="h-4 w-4" />
                       </Button>
-                      <Button
-                        variant="destructive"
-                        size="sm"
-                        className="h-7 text-xs px-2 bg-rose-600 hover:bg-rose-700"
-                        onClick={() => {
-                          onDelete(client.id)
-                          setDeletingId(null)
-                        }}
-                      >
-                        Excluir
-                      </Button>
-                    </div>
-                  ) : (
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-8 w-8 text-slate-500 hover:text-slate-900 hover:bg-slate-100"
-                          title="Ações do cliente"
-                        >
-                          <MoreHorizontal className="h-4 w-4" />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" className="w-44">
-                        <DropdownMenuItem onClick={() => onOpenHistory(client)}>
-                          <History className="h-4 w-4 text-slate-500" />
-                          <span>Ver Histórico</span>
-                        </DropdownMenuItem>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="w-48">
+                      <DropdownMenuItem onClick={() => onOpenHistory(client)}>
+                        <History className="h-4 w-4 text-slate-500" />
+                        <span>Detalhes & Histórico</span>
+                      </DropdownMenuItem>
 
-                        {/* Nova Medição restrita a SOLO */}
-                        {isSolo && (
-                          <DropdownMenuItem onClick={() => onCreateMeasurement(client)}>
-                            <Plus className="h-4 w-4 text-amber-500" />
-                            <span>Nova Medição</span>
-                          </DropdownMenuItem>
-                        )}
-
-                        <DropdownMenuItem onClick={() => onEdit(client)}>
-                          <Pencil className="h-4 w-4 text-slate-500" />
-                          <span>Editar</span>
-                        </DropdownMenuItem>
-
-                        <DropdownMenuSeparator />
-
+                      {isSolo && isActive && (
                         <DropdownMenuItem
-                          onClick={() => setDeletingId(client.id)}
-                          className="text-rose-600 focus:text-rose-700 focus:bg-rose-50"
+                          onClick={() => onCreateMeasurement(client)}
                         >
-                          <Trash2 className="h-4 w-4 text-rose-500" />
-                          <span>Excluir</span>
+                          <Plus className="h-4 w-4 text-amber-500" />
+                          <span>Nova Medição</span>
                         </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  )}
+                      )}
+
+                      {canManage && (
+                        <>
+                          <DropdownMenuItem onClick={() => onEdit(client)}>
+                            <Pencil className="h-4 w-4 text-slate-500" />
+                            <span>Editar</span>
+                          </DropdownMenuItem>
+
+                          <DropdownMenuSeparator />
+
+                          <DropdownMenuItem
+                            disabled={isToggling}
+                            onClick={() => onToggleStatus(client)}
+                            className={
+                              isActive
+                                ? "text-amber-700 focus:text-amber-800 focus:bg-amber-50"
+                                : "text-emerald-700 focus:text-emerald-800 focus:bg-emerald-50"
+                            }
+                          >
+                            <Power className="h-4 w-4" />
+                            <span>
+                              {isActive ? "Inativar Cliente" : "Reativar Cliente"}
+                            </span>
+                          </DropdownMenuItem>
+                        </>
+                      )}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                 </TableCell>
               </TableRow>
             )

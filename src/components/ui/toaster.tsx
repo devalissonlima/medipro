@@ -7,7 +7,7 @@ import {
   ToastViewport,
 } from "@/components/ui/toast"
 import { useToast } from "@/components/ui/use-toast"
-import { CheckCircle2, AlertCircle, Info } from "lucide-react"
+import { CheckCircle2, AlertCircle, AlertTriangle, Info } from "lucide-react"
 
 export function Toaster() {
   const { toasts } = useToast()
@@ -23,6 +23,9 @@ export function Toaster() {
               )}
               {variant === "destructive" && (
                 <AlertCircle className="h-4 w-4 text-rose-600 shrink-0 mt-0.5" />
+              )}
+              {variant === "warning" && (
+                <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
               )}
               {variant === "info" && (
                 <Info className="h-4 w-4 text-blue-600 shrink-0 mt-0.5" />

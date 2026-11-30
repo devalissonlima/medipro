@@ -1,15 +1,25 @@
 import { useState } from "react"
 import { useNavigate } from "react-router-dom"
 import {
-  Eye,
-  Pencil,
-  Trash2,
   Building2,
-  Copy,
   Check,
+  Copy,
+  Eye,
+  Lock,
   MoreHorizontal,
+  Pencil,
   Printer,
+  Trash2,
 } from "lucide-react"
+import { GroupedMeasurementsList } from "@/components/shared/GroupedMeasurementsList"
+import { Button } from "@/components/ui/button"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import {
   Table,
   TableBody,
@@ -18,35 +28,28 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { Button } from "@/components/ui/button"
-import {
-  DropdownMenu,
-  DropdownMenuTrigger,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-} from "@/components/ui/dropdown-menu"
-import { GroupedMeasurementsList } from "@/components/shared/GroupedMeasurementsList"
-import { MeasurementStatusBadge } from "./MeasurementStatusBadge"
-import { exportMeasurementToPDF } from "@/utils/exportUtils"
 import type { Measurement } from "@/types/measurement"
 import { formatCurrency } from "@/utils/calculations"
+import { MeasurementStatusBadge } from "./MeasurementStatusBadge"
 
 interface MeasurementTableProps {
   measurements: Measurement[]
+  pendingActionId?: string | null
   onOpenDetail?: (measurement: Measurement) => void
   onEdit: (id: string) => void
-  onOpenShare?: (measurement: Measurement) => void
   onCopyLink: (measurement: Measurement) => void
-  onDuplicate?: (id: string) => void
-  onDelete: (id: string) => void
-  onFinalize?: (id: string) => void
+  onPrintPdf: (measurementId: string) => void
+  onDelete: (id: string) => Promise<boolean> | void
+  onFinalize?: (id: string) => Promise<boolean> | void
 }
 
 export function MeasurementTable({
   measurements,
+  pendingActionId = null,
+  onOpenDetail,
   onEdit,
   onCopyLink,
+  onPrintPdf,
   onDelete,
   onFinalize,
 }: MeasurementTableProps) {
@@ -83,10 +86,10 @@ export function MeasurementTable({
                 <TableHead className="font-semibold text-slate-700 text-xs w-36 text-right">
                   Valor Total
                 </TableHead>
-                <TableHead className="font-semibold text-slate-700 text-xs w-32 text-center">
+                <TableHead className="font-semibold text-slate-700 text-xs w-36 text-center">
                   Status
                 </TableHead>
-                <TableHead className="font-semibold text-slate-700 text-xs w-32 text-center">
+                <TableHead className="font-semibold text-slate-700 text-xs w-36 text-center">
                   Ações
                 </TableHead>
               </TableRow>
@@ -94,77 +97,99 @@ export function MeasurementTable({
 
             <TableBody>
               {groupItems.map((measurement) => {
-                const canEdit = measurement.status !== "approved"
-                const canDelete = measurement.status !== "approved"
+                const canEdit =
+                  measurement.status !== "approved" &&
+                  !measurement.isLockedInPayout
+                const canDelete =
+                  measurement.status !== "approved" &&
+                  !measurement.isLockedInPayout
                 const isDraft = measurement.status === "draft"
+                const isBusy = pendingActionId === measurement.id
+                const itemsCount =
+                  measurement.itemsCount ?? measurement.items.length
 
                 return (
                   <TableRow
                     key={measurement.id}
                     className="hover:bg-slate-50/70 transition-colors border-b border-slate-100"
                   >
-                    {/* Título & Localização com hover:underline */}
                     <TableCell className="py-3.5">
                       <div className="space-y-0.5">
-                        <Button
-                          type="button"
-                          variant="unstyled"
-                          size="auto"
-                          onClick={() => navigate(`/medicoes/${measurement.id}`)}
-                          className="font-bold text-slate-900 text-sm hover:text-amber-800 hover:underline transition-colors text-left"
-                          title="Ver detalhes da medição"
-                        >
-                          {measurement.title}
-                        </Button>
-                        {measurement.location && (
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          {measurement.code && (
+                            <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">
+                              {measurement.code}
+                            </span>
+                          )}
+                          <Button
+                            type="button"
+                            variant="unstyled"
+                            size="auto"
+                            onClick={() =>
+                              navigate(`/medicoes/${measurement.id}`)
+                            }
+                            className="font-bold text-slate-900 text-sm hover:text-amber-800 hover:underline transition-colors text-left"
+                            title="Ver detalhes da medição"
+                          >
+                            {measurement.title}
+                          </Button>
+                          {measurement.isLockedInPayout && (
+                            <span className="inline-flex items-center gap-1 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                              <Lock className="h-3 w-3" />
+                              Quitada
+                            </span>
+                          )}
+                        </div>
+                        {(measurement.projectTitle || measurement.location) && (
                           <p className="text-xs text-slate-500 line-clamp-1">
-                            {measurement.location}
+                            {[measurement.projectTitle, measurement.location]
+                              .filter(Boolean)
+                              .join(" • ")}
                           </p>
                         )}
                       </div>
                     </TableCell>
 
-                    {/* Destinatário */}
                     <TableCell className="py-3.5">
                       <div className="flex items-center gap-1.5 text-xs text-slate-700">
                         <Building2 className="h-3.5 w-3.5 text-slate-400 shrink-0" />
                         <span className="font-medium truncate max-w-[180px]">
-                          {measurement.clientName || "Liderança de Campo"}
+                          {measurement.clientName ||
+                            measurement.collaboratorName ||
+                            "Liderança de Campo"}
                         </span>
                       </div>
                     </TableCell>
 
-                    {/* Data */}
                     <TableCell className="py-3.5 text-xs text-slate-500 whitespace-nowrap">
                       {measurement.date}
                     </TableCell>
 
-                    {/* Qtd. Itens */}
                     <TableCell className="py-3.5 text-center">
                       <span className="inline-flex items-center justify-center rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700">
-                        {measurement.items.length}
+                        {itemsCount}
                       </span>
                     </TableCell>
 
-                    {/* Valor Total */}
                     <TableCell className="py-3.5 text-right font-mono">
-                      <span className="font-bold text-slate-900 text-sm">
-                        {formatCurrency(measurement.grandTotal)}
-                      </span>
+                      <div className="flex flex-col items-end">
+                        <span className="font-bold text-slate-900 text-sm">
+                          {formatCurrency(measurement.grandTotal)}
+                        </span>
+                      </div>
                     </TableCell>
 
-                    {/* Status */}
                     <TableCell className="py-3.5 text-center">
                       <MeasurementStatusBadge status={measurement.status} />
                     </TableCell>
 
-                    {/* Ações via DropdownMenu + Botão Rápido Finalizar */}
                     <TableCell className="py-3.5 text-center">
                       {deletingId === measurement.id ? (
                         <div className="flex items-center justify-center gap-1 animate-in fade-in">
                           <Button
                             variant="ghost"
                             size="sm"
+                            disabled={isBusy}
                             className="h-7 text-xs px-2"
                             onClick={() => setDeletingId(null)}
                           >
@@ -173,27 +198,28 @@ export function MeasurementTable({
                           <Button
                             variant="destructive"
                             size="sm"
+                            disabled={isBusy}
                             className="h-7 text-xs px-2 bg-rose-600 hover:bg-rose-700"
-                            onClick={() => {
-                              onDelete(measurement.id)
+                            onClick={async () => {
+                              await onDelete(measurement.id)
                               setDeletingId(null)
                             }}
                           >
-                            Excluir
+                            {isBusy ? "..." : "Excluir"}
                           </Button>
                         </div>
                       ) : (
                         <div className="flex items-center justify-center gap-1.5">
-                          {/* Botão de Finalizar imediato para rascunhos */}
                           {isDraft && onFinalize && (
                             <Button
                               size="sm"
+                              disabled={isBusy}
                               onClick={() => onFinalize(measurement.id)}
                               className="h-7 text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-semibold gap-1 px-2.5 shadow-2xs"
                               title="Finalizar e enviar medição para conferência"
                             >
                               <Check className="h-3.5 w-3.5" />
-                              <span>Finalizar</span>
+                              <span>{isBusy ? "..." : "Finalizar"}</span>
                             </Button>
                           )}
 
@@ -209,8 +235,28 @@ export function MeasurementTable({
                               </Button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end" className="w-48">
+                              {onOpenDetail && (
+                                <DropdownMenuItem
+                                  onClick={() => onOpenDetail(measurement)}
+                                >
+                                  <Eye className="h-4 w-4 text-slate-500" />
+                                  <span>Resumo Rápido</span>
+                                </DropdownMenuItem>
+                              )}
+
+                              <DropdownMenuItem
+                                onClick={() =>
+                                  navigate(`/medicoes/${measurement.id}`)
+                                }
+                              >
+                                <Eye className="h-4 w-4 text-slate-500" />
+                                <span>Visualizar Detalhes</span>
+                              </DropdownMenuItem>
+
                               {canEdit && (
-                                <DropdownMenuItem onClick={() => onEdit(measurement.id)}>
+                                <DropdownMenuItem
+                                  onClick={() => onEdit(measurement.id)}
+                                >
                                   <Pencil className="h-4 w-4 text-amber-500" />
                                   <span>Editar</span>
                                 </DropdownMenuItem>
@@ -218,6 +264,7 @@ export function MeasurementTable({
 
                               {isDraft && onFinalize && (
                                 <DropdownMenuItem
+                                  disabled={isBusy}
                                   onClick={() => onFinalize(measurement.id)}
                                   className="text-emerald-700 focus:text-emerald-800 focus:bg-emerald-50 font-medium"
                                 >
@@ -226,19 +273,17 @@ export function MeasurementTable({
                                 </DropdownMenuItem>
                               )}
 
-                              <DropdownMenuItem onClick={() => exportMeasurementToPDF(measurement)}>
+                              <DropdownMenuItem
+                                disabled={isBusy}
+                                onClick={() => onPrintPdf(measurement.id)}
+                              >
                                 <Printer className="h-4 w-4 text-blue-500" />
                                 <span>Imprimir / PDF</span>
                               </DropdownMenuItem>
 
                               <DropdownMenuItem
-                                onClick={() => navigate(`/medicoes/${measurement.id}`)}
+                                onClick={() => handleCopy(measurement)}
                               >
-                                <Eye className="h-4 w-4 text-slate-500" />
-                                <span>Visualizar Detalhes</span>
-                              </DropdownMenuItem>
-
-                              <DropdownMenuItem onClick={() => handleCopy(measurement)}>
                                 {copiedId === measurement.id ? (
                                   <Check className="h-4 w-4 text-emerald-600" />
                                 ) : (
@@ -247,7 +292,7 @@ export function MeasurementTable({
                                 <span>
                                   {copiedId === measurement.id
                                     ? "Link Copiado!"
-                                    : "Copiar Link Direto"}
+                                    : "Copiar Link Interno"}
                                 </span>
                               </DropdownMenuItem>
 
@@ -255,7 +300,9 @@ export function MeasurementTable({
                                 <>
                                   <DropdownMenuSeparator />
                                   <DropdownMenuItem
-                                    onClick={() => setDeletingId(measurement.id)}
+                                    onClick={() =>
+                                      setDeletingId(measurement.id)
+                                    }
                                     className="text-rose-600 focus:text-rose-700 focus:bg-rose-50"
                                   >
                                     <Trash2 className="h-4 w-4 text-rose-500" />

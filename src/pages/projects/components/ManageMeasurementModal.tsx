@@ -1,101 +1,123 @@
-import { useState, useEffect } from "react"
+import React, { useEffect, useState } from "react"
 import {
-  CheckCircle2,
-  RotateCcw,
-  XCircle,
+  AlertTriangle,
   Building2,
   Calendar,
-  AlertTriangle,
+  CheckCircle2,
+  RotateCcw,
   ShieldCheck,
+  XCircle,
 } from "lucide-react"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
 import {
   Dialog,
   DialogContent,
-  DialogHeader,
-  DialogTitle,
   DialogDescription,
   DialogFooter,
+  DialogHeader,
+  DialogTitle,
 } from "@/components/ui/dialog"
-import { Button } from "@/components/ui/button"
+import { Skeleton } from "@/components/ui/skeleton"
 import { Textarea } from "@/components/ui/textarea"
-import { MeasurementStatusBadge } from "@/pages/measurements/components/MeasurementStatusBadge"
+import { useMeasurementDetail } from "@/hooks/api/useMeasurements"
 import type { Measurement } from "@/types/measurement"
 import { formatCurrency } from "@/utils/calculations"
+import { MeasurementStatusBadge } from "@/pages/measurements/components/MeasurementStatusBadge"
+
+export type ManageMeasurementAction = "approve" | "rework" | "reject"
 
 interface ManageMeasurementModalProps {
-  measurement: Measurement | null
   isOpen: boolean
+  measurement: Measurement | null
   onClose: () => void
-  onApprove: (id: string) => void
-  onRequestRework: (id: string, note: string) => void
-  onReject: (id: string, reason?: string) => void
+  onConfirmAction: (
+    measurementId: string,
+    action: ManageMeasurementAction,
+    note?: string
+  ) => Promise<{ success: boolean; error?: string }>
 }
 
-type ManagementAction = "approve" | "rework" | "reject" | null
-
-export function ManageMeasurementModal({
-  measurement,
+export const ManageMeasurementModal: React.FC<ManageMeasurementModalProps> = ({
   isOpen,
+  measurement,
   onClose,
-  onApprove,
-  onRequestRework,
-  onReject,
-}: ManageMeasurementModalProps) {
-  const [selectedAction, setSelectedAction] = useState<ManagementAction>(null)
+  onConfirmAction,
+}) => {
+  const [selectedAction, setSelectedAction] =
+    useState<ManageMeasurementAction | null>(null)
   const [reworkNote, setReworkNote] = useState("")
   const [rejectReason, setRejectReason] = useState("")
   const [error, setError] = useState<string | null>(null)
+  const [isSubmitting, setIsSubmitting] = useState(false)
+
+  const { data: detail, isLoading: isLoadingDetail } = useMeasurementDetail(
+    isOpen && measurement ? measurement.id : null
+  )
 
   useEffect(() => {
-    if (measurement) {
+    if (isOpen) {
       setSelectedAction(null)
-      setReworkNote(measurement.reworkNote || "")
+      setReworkNote("")
       setRejectReason("")
       setError(null)
+      setIsSubmitting(false)
     }
-  }, [measurement, isOpen])
+  }, [isOpen, measurement?.id])
 
   if (!measurement) return null
 
-  const handleConfirmAction = () => {
-    if (!selectedAction) return
+  const pendingAuditCount =
+    detail?.items.filter((i) => i.auditStatus === "pending").length ?? 0
 
-    if (selectedAction === "approve") {
-      onApprove(measurement.id)
+  const handleConfirmAction = async () => {
+    if (!selectedAction || isSubmitting) return
+
+    if (selectedAction === "rework" && !reworkNote.trim()) {
+      setError("Por favor, descreva os ajustes necessários para o colaborador.")
+      return
+    }
+
+    setError(null)
+    setIsSubmitting(true)
+    const note =
+      selectedAction === "rework"
+        ? reworkNote.trim()
+        : selectedAction === "reject"
+          ? rejectReason.trim() || "Rejeitada na conferência"
+          : undefined
+
+    const res = await onConfirmAction(measurement.id, selectedAction, note)
+    setIsSubmitting(false)
+
+    if (res.success) {
       onClose()
-    } else if (selectedAction === "rework") {
-      if (!reworkNote.trim()) {
-        setError("Por favor, informe a instrução de ajuste para o colaborador.")
-        return
-      }
-      onRequestRework(measurement.id, reworkNote.trim())
-      onClose()
-    } else if (selectedAction === "reject") {
-      onReject(measurement.id, rejectReason.trim())
-      onClose()
+    } else if (res.error) {
+      setError(res.error)
     }
   }
 
   return (
-    <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent onClose={onClose} className="max-w-lg">
-        <DialogHeader className="pb-3 border-b border-slate-100">
-          <div className="flex items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-500/10 text-amber-700">
-              <ShieldCheck className="h-4 w-4" />
+    <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="sm:max-w-lg bg-white">
+        <DialogHeader>
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-amber-500/15 text-amber-600">
+              <ShieldCheck className="h-5 w-5" />
             </div>
             <div>
-              <DialogTitle className="text-lg">Gerenciar Medição</DialogTitle>
-              <DialogDescription className="text-xs">
-                Audite e decida sobre a aprovação, ajuste ou rejeição desta medição.
+              <DialogTitle>Gerenciar & Conferir Medição</DialogTitle>
+              <DialogDescription>
+                Escolha a ação para concluir a avaliação deste lançamento de
+                campo.
               </DialogDescription>
             </div>
           </div>
         </DialogHeader>
 
-        <div className="space-y-4 py-2">
+        <div className="space-y-4">
           {/* Card Resumo da Medição */}
-          <div className="rounded-xl border border-slate-200/90 bg-slate-50/70 p-3.5 space-y-2">
+          <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-2">
             <div className="flex items-start justify-between gap-2">
               <div>
                 <h4 className="text-sm font-bold text-slate-900 leading-snug">
@@ -116,11 +138,30 @@ export function ManageMeasurementModal({
               <MeasurementStatusBadge status={measurement.status} />
             </div>
 
-            <div className="flex items-baseline justify-between pt-2 border-t border-slate-200 text-xs">
-              <span className="text-slate-500 font-medium">Valor Total da Medição:</span>
-              <span className="text-base font-bold text-slate-900 font-mono">
-                {formatCurrency(measurement.grandTotal)}
-              </span>
+            {isLoadingDetail ? (
+              <Skeleton className="h-5 w-48" />
+            ) : (
+              pendingAuditCount > 0 && (
+                <div className="flex items-center gap-1.5 pt-1">
+                  <Badge className="bg-amber-100 text-amber-900 border-amber-300 text-[10px] font-semibold">
+                    {pendingAuditCount}{" "}
+                    {pendingAuditCount === 1
+                      ? "item excedente/extra pendente de auditoria"
+                      : "itens excedentes/extras pendentes de auditoria"}
+                  </Badge>
+                </div>
+              )
+            )}
+
+            <div className="pt-2 border-t border-slate-200 space-y-1 text-xs">
+              <div className="flex items-baseline justify-between">
+                <span className="text-slate-500 font-medium">
+                  Valor Total da Medição:
+                </span>
+                <span className="text-base font-bold text-slate-900 font-mono">
+                  {formatCurrency(measurement.grandTotal)}
+                </span>
+              </div>
             </div>
           </div>
 
@@ -131,7 +172,6 @@ export function ManageMeasurementModal({
             </label>
 
             <div className="grid grid-cols-3 gap-2">
-              {/* Opção Aprovar */}
               <Button
                 type="button"
                 variant="unstyled"
@@ -156,7 +196,6 @@ export function ManageMeasurementModal({
                 <span className="text-xs font-bold">Aprovar</span>
               </Button>
 
-              {/* Opção Pedir Ajuste */}
               <Button
                 type="button"
                 variant="unstyled"
@@ -181,7 +220,6 @@ export function ManageMeasurementModal({
                 <span className="text-xs font-bold">Pedir Ajuste</span>
               </Button>
 
-              {/* Opção Rejeitar */}
               <Button
                 type="button"
                 variant="unstyled"
@@ -208,7 +246,6 @@ export function ManageMeasurementModal({
             </div>
           </div>
 
-          {/* Painéis Contextuais por Ação */}
           {selectedAction === "approve" && (
             <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5 text-xs text-emerald-900 space-y-1 animate-in fade-in duration-150">
               <span className="font-bold flex items-center gap-1.5 text-emerald-800">
@@ -216,7 +253,13 @@ export function ManageMeasurementModal({
                 Liquidação e Aprovação Financeira
               </span>
               <p className="text-emerald-800/90 leading-relaxed">
-                Ao confirmar, a medição no valor de <strong>{formatCurrency(measurement.grandTotal)}</strong> será marcada como <strong>Aprovada</strong> e incorporada aos totais já liquidados desta obra.
+                Ao confirmar, a medição no valor de{" "}
+                <strong>{formatCurrency(measurement.grandTotal)}</strong> será
+                marcada como <strong>Aprovada</strong>
+                {pendingAuditCount > 0
+                  ? " (incluindo os itens excedentes/extras pendentes)"
+                  : ""}
+                .
               </p>
             </div>
           )}
@@ -228,7 +271,7 @@ export function ManageMeasurementModal({
                 Instruções de Ajuste para o Colaborador: *
               </label>
               <Textarea
-                placeholder="Descreva exatamente o que deve ser conferido ou alterado (ex: revisar metragem de rodapés ou anexar comprovante de alimentação)..."
+                placeholder="Descreva exatamente o que deve ser conferido ou alterado..."
                 value={reworkNote}
                 onChange={(e) => {
                   setReworkNote(e.target.value)
@@ -237,7 +280,8 @@ export function ManageMeasurementModal({
                 className="text-xs min-h-[90px] bg-white border-slate-300 focus:border-orange-500"
               />
               <p className="text-[11px] text-slate-500">
-                O colaborador verá esta mensagem no painel dele e a medição será desbloqueada para edição.
+                O colaborador verá esta instrução e a medição ficará liberada
+                para edição.
               </p>
             </div>
           )}
@@ -255,7 +299,8 @@ export function ManageMeasurementModal({
                 className="text-xs min-h-[80px] bg-white border-slate-300 focus:border-rose-500"
               />
               <p className="text-[11px] text-slate-500">
-                A medição será arquivada como Rejeitada e seus valores não serão computados na obra.
+                A medição será arquivada como Rejeitada e seus valores não serão
+                computados na obra.
               </p>
             </div>
           )}
@@ -271,6 +316,7 @@ export function ManageMeasurementModal({
           <Button
             type="button"
             variant="outline"
+            disabled={isSubmitting}
             onClick={onClose}
             className="text-xs h-9"
           >
@@ -279,37 +325,38 @@ export function ManageMeasurementModal({
 
           <Button
             type="button"
-            disabled={!selectedAction}
+            disabled={!selectedAction || isSubmitting}
             onClick={handleConfirmAction}
             className={`text-xs h-9 font-semibold gap-1.5 text-white ${
               selectedAction === "approve"
                 ? "bg-emerald-600 hover:bg-emerald-700"
                 : selectedAction === "rework"
-                ? "bg-orange-600 hover:bg-orange-700"
-                : selectedAction === "reject"
-                ? "bg-rose-600 hover:bg-rose-700"
-                : "bg-slate-900 hover:bg-slate-800"
+                  ? "bg-orange-600 hover:bg-orange-700"
+                  : selectedAction === "reject"
+                    ? "bg-rose-600 hover:bg-rose-700"
+                    : "bg-slate-900 hover:bg-slate-800"
             }`}
           >
-            {selectedAction === "approve" && (
+            {isSubmitting ? (
+              "Processando..."
+            ) : selectedAction === "approve" ? (
               <>
                 <CheckCircle2 className="h-3.5 w-3.5" />
                 Confirmar Aprovação
               </>
-            )}
-            {selectedAction === "rework" && (
+            ) : selectedAction === "rework" ? (
               <>
                 <RotateCcw className="h-3.5 w-3.5" />
                 Solicitar Ajuste
               </>
-            )}
-            {selectedAction === "reject" && (
+            ) : selectedAction === "reject" ? (
               <>
                 <XCircle className="h-3.5 w-3.5" />
                 Confirmar Rejeição
               </>
+            ) : (
+              "Escolha uma Ação"
             )}
-            {!selectedAction && "Escolha uma Ação"}
           </Button>
         </DialogFooter>
       </DialogContent>

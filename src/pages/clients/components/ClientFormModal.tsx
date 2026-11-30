@@ -1,32 +1,41 @@
 import {
-  UserPlus,
   Building2,
-  Mail,
-  Phone,
-  MapPin,
-  FileText,
   CreditCard,
+  FileText,
+  Mail,
+  MapPin,
+  Phone,
+  UserPlus,
 } from "lucide-react"
+import { Button } from "@/components/ui/button"
 import {
   Dialog,
   DialogContent,
-  DialogHeader,
-  DialogTitle,
   DialogDescription,
   DialogFooter,
+  DialogHeader,
+  DialogTitle,
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
-import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
-import { useClientForm } from "../hooks/useClientForm"
-import { useClientsStore } from "@/stores/clientsStore"
-import type { ClientType } from "@/types/client"
+import type { Client, ClientType } from "@/types/client"
 import { CLIENT_TYPE_CONFIG } from "@/types/client"
+import { useClientForm } from "../hooks/useClientForm"
 
-export function ClientFormModal() {
-  const isFormOpen = useClientsStore((state) => state.isFormOpen)
+interface ClientFormModalProps {
+  open: boolean
+  editingClient: Client | null
+  onClose: () => void
+}
+
+export function ClientFormModal({
+  open,
+  editingClient,
+  onClose,
+}: ClientFormModalProps) {
   const {
     isEditing,
+    isSubmitting,
     name,
     setName,
     companyName,
@@ -53,12 +62,14 @@ export function ClientFormModal() {
     setNotes,
     errors,
     handleSubmit,
-    closeModals,
-  } = useClientForm()
+  } = useClientForm({ open, editingClient, onClose })
 
   return (
-    <Dialog open={isFormOpen} onOpenChange={closeModals}>
-      <DialogContent onClose={closeModals} className="max-w-lg max-h-[92vh] overflow-y-auto">
+    <Dialog open={open} onOpenChange={(next) => (!next ? onClose() : undefined)}>
+      <DialogContent
+        onClose={onClose}
+        className="max-w-lg max-h-[92vh] overflow-y-auto"
+      >
         <DialogHeader>
           <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-50 text-amber-700 border border-amber-200 mb-2">
             <UserPlus className="h-6 w-6" />
@@ -68,13 +79,18 @@ export function ClientFormModal() {
           </DialogTitle>
           <DialogDescription>
             {isEditing
-              ? "Atualize as informações de contato, endereço da obra e dados para medição."
-              : "Cadastre um novo cliente ou construtora para vincular orçamentos e agilizar o envio no WhatsApp."}
+              ? "Atualize as informações de contato, endereço da obra e dados cadastrais."
+              : "Cadastre um novo cliente ou construtora para vincular orçamentos, obras e medições."}
           </DialogDescription>
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          {/* Tipo de Cliente (Tabs/Selector) */}
+          {errors.form && (
+            <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+              {errors.form}
+            </div>
+          )}
+
           <div className="space-y-1.5">
             <label className="text-xs font-semibold text-slate-700">
               Tipo de Cliente <span className="text-rose-500">*</span>
@@ -88,6 +104,7 @@ export function ClientFormModal() {
                     type="button"
                     variant="unstyled"
                     size="auto"
+                    disabled={isSubmitting}
                     onClick={() => setType(t)}
                     className={`py-2 px-2 text-xs font-semibold rounded-lg border text-center transition-all ${
                       isSelected
@@ -102,21 +119,28 @@ export function ClientFormModal() {
             </div>
           </div>
 
-          {/* Nome / Contato Principal & Empresa (2 cols) */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <label className="text-xs font-semibold text-slate-700">
-                Nome do Contato Principal <span className="text-rose-500">*</span>
+                Nome do Contato Principal{" "}
+                <span className="text-rose-500">*</span>
               </label>
               <Input
                 placeholder="Ex: Dr. Roberto Martins"
                 value={name}
+                disabled={isSubmitting}
                 onChange={(e) => setName(e.target.value)}
-                className={errors.name ? "border-rose-400 focus-visible:ring-rose-400" : ""}
+                className={
+                  errors.name
+                    ? "border-rose-400 focus-visible:ring-rose-400"
+                    : ""
+                }
                 autoFocus
               />
               {errors.name && (
-                <p className="text-[11px] text-rose-500 font-medium">{errors.name}</p>
+                <p className="text-[11px] text-rose-500 font-medium">
+                  {errors.name}
+                </p>
               )}
             </div>
 
@@ -128,12 +152,12 @@ export function ClientFormModal() {
               <Input
                 placeholder="Ex: Residência Alphaville Zero"
                 value={companyName}
+                disabled={isSubmitting}
                 onChange={(e) => setCompanyName(e.target.value)}
               />
             </div>
           </div>
 
-          {/* Telefone / WhatsApp & E-mail (2 cols) */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <label className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
@@ -143,11 +167,18 @@ export function ClientFormModal() {
               <Input
                 placeholder="(11) 98765-4321"
                 value={phone}
+                disabled={isSubmitting}
                 onChange={(e) => setPhone(e.target.value)}
-                className={errors.phone ? "border-rose-400 focus-visible:ring-rose-400" : ""}
+                className={
+                  errors.phone
+                    ? "border-rose-400 focus-visible:ring-rose-400"
+                    : ""
+                }
               />
               {errors.phone && (
-                <p className="text-[11px] text-rose-500 font-medium">{errors.phone}</p>
+                <p className="text-[11px] text-rose-500 font-medium">
+                  {errors.phone}
+                </p>
               )}
             </div>
 
@@ -160,16 +191,22 @@ export function ClientFormModal() {
                 type="email"
                 placeholder="cliente@email.com"
                 value={email}
+                disabled={isSubmitting}
                 onChange={(e) => setEmail(e.target.value)}
-                className={errors.email ? "border-rose-400 focus-visible:ring-rose-400" : ""}
+                className={
+                  errors.email
+                    ? "border-rose-400 focus-visible:ring-rose-400"
+                    : ""
+                }
               />
               {errors.email && (
-                <p className="text-[11px] text-rose-500 font-medium">{errors.email}</p>
+                <p className="text-[11px] text-rose-500 font-medium">
+                  {errors.email}
+                </p>
               )}
             </div>
           </div>
 
-          {/* Documento CPF / CNPJ */}
           <div className="space-y-1.5">
             <label className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
               <CreditCard className="h-3.5 w-3.5 text-slate-400" />
@@ -178,16 +215,16 @@ export function ClientFormModal() {
             <Input
               placeholder="000.000.000-00 ou 00.000.000/0001-00"
               value={document}
+              disabled={isSubmitting}
               onChange={(e) => setDocument(e.target.value)}
               className="text-xs font-mono"
             />
           </div>
 
-          {/* Endereço da Obra */}
           <div className="space-y-2 pt-1 border-t border-slate-100">
             <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
               <MapPin className="h-3.5 w-3.5 text-slate-500" />
-              Endereço da Obra / Localidade
+              Endereço Principal da Obra / Localidade
             </span>
 
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
@@ -195,6 +232,7 @@ export function ClientFormModal() {
                 <Input
                   placeholder="Rua / Avenida"
                   value={street}
+                  disabled={isSubmitting}
                   onChange={(e) => setStreet(e.target.value)}
                   className="h-9 text-xs"
                 />
@@ -203,6 +241,7 @@ export function ClientFormModal() {
                 <Input
                   placeholder="Nº / Apto"
                   value={number}
+                  disabled={isSubmitting}
                   onChange={(e) => setNumber(e.target.value)}
                   className="h-9 text-xs"
                 />
@@ -213,12 +252,14 @@ export function ClientFormModal() {
               <Input
                 placeholder="Bairro"
                 value={neighborhood}
+                disabled={isSubmitting}
                 onChange={(e) => setNeighborhood(e.target.value)}
                 className="h-9 text-xs"
               />
               <Input
                 placeholder="Cidade"
                 value={city}
+                disabled={isSubmitting}
                 onChange={(e) => setCity(e.target.value)}
                 className="h-9 text-xs"
               />
@@ -226,13 +267,13 @@ export function ClientFormModal() {
                 placeholder="UF (ex: SP)"
                 maxLength={2}
                 value={state}
+                disabled={isSubmitting}
                 onChange={(e) => setState(e.target.value.toUpperCase())}
                 className="h-9 text-xs uppercase"
               />
             </div>
           </div>
 
-          {/* Observações Gerais */}
           <div className="space-y-1.5">
             <label className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
               <FileText className="h-3.5 w-3.5 text-slate-400" />
@@ -240,8 +281,9 @@ export function ClientFormModal() {
             </label>
             <Textarea
               rows={2}
-              placeholder="Ex: Regras de portaria, contato do mestre de obras, restrição de horário para barulho..."
+              placeholder="Ex: Regras de portaria, contato do mestre de obras, restrição de horário..."
               value={notes}
+              disabled={isSubmitting}
               onChange={(e) => setNotes(e.target.value)}
               className="resize-none text-xs"
             />
@@ -251,16 +293,22 @@ export function ClientFormModal() {
             <Button
               type="button"
               variant="outline"
-              onClick={closeModals}
+              onClick={onClose}
+              disabled={isSubmitting}
               className="text-xs"
             >
               Cancelar
             </Button>
             <Button
               type="submit"
+              disabled={isSubmitting}
               className="bg-slate-900 text-white hover:bg-slate-800 text-xs font-semibold"
             >
-              {isEditing ? "Salvar Alterações" : "Cadastrar Cliente"}
+              {isSubmitting
+                ? "Salvando..."
+                : isEditing
+                  ? "Salvar Alterações"
+                  : "Cadastrar Cliente"}
             </Button>
           </DialogFooter>
         </form>

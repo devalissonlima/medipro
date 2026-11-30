@@ -1,8 +1,11 @@
 import { useMemo } from "react"
-import type { Measurement } from "@/types/measurement"
 import type { DashboardMetricsData } from "@/types/dashboard"
+import type { Measurement } from "@/types/measurement"
+import { isMeasurementPendingStatus } from "@/utils/measurementMappers"
 
-export function useDashboardMetrics(measurements: Measurement[]): DashboardMetricsData {
+export function useDashboardMetrics(
+  measurements: Measurement[]
+): DashboardMetricsData {
   return useMemo(() => {
     let totalPendingAmount = 0
     let totalApprovedAmount = 0
@@ -10,14 +13,19 @@ export function useDashboardMetrics(measurements: Measurement[]): DashboardMetri
     const activeMembers = new Set<string>()
 
     measurements.forEach((m) => {
-      if (m.status === "pending") {
+      if (isMeasurementPendingStatus(m.status)) {
         totalPendingAmount += m.grandTotal
         pendingCount += 1
       } else if (m.status === "approved") {
         totalApprovedAmount += m.grandTotal
       }
 
-      const memberKey = m.collaboratorId || m.collaboratorName || m.clientName || m.id
+      const memberKey =
+        m.createdByMembershipId ||
+        m.collaboratorId ||
+        m.collaboratorName ||
+        m.clientName ||
+        m.id
       activeMembers.add(memberKey)
     })
 

@@ -3,9 +3,11 @@ import { Outlet, useLocation } from "react-router-dom"
 import { Sidebar } from "./Sidebar"
 import { Header } from "./Header"
 import { Button } from "@/components/ui/button"
+import { useRealtimeSync } from "@/hooks/useRealtimeSync"
 import { X } from "lucide-react"
 
 export function AppLayout() {
+  useRealtimeSync()
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const location = useLocation()
 

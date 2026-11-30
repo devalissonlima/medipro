@@ -2,161 +2,184 @@ import React from "react"
 import { useNavigate } from "react-router-dom"
 import {
   Building2,
+  MapPin,
   File,
   Users,
   ArrowRight,
-  Clock,
-  Briefcase,
-  Folder,
   FolderInput,
-  MapPin,
-  MoreHorizontal,
-  ExternalLink,
+  Calendar,
+  Layers,
 } from "lucide-react"
 import { Card, CardContent } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import {
-  DropdownMenu,
-  DropdownMenuTrigger,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-} from "@/components/ui/dropdown-menu"
 import { PROJECT_STATUS_CONFIG } from "@/types/project"
+import { formatCurrency } from "@/utils/calculations"
+import type { ProjectView } from "@/utils/projectMappers"
 import { getProjectUrl } from "@/utils/projectRoutes"
-import type { EnrichedProject } from "../hooks/useProjects"
 
 interface ProjectCardProps {
-  project: EnrichedProject
-  isSolo?: boolean
+  project: ProjectView
+  isSolo: boolean
   canManageFolders?: boolean
-  onRequestMoveFolder?: (project: EnrichedProject) => void
+  onRequestMoveFolder?: (project: ProjectView) => void
 }
 
 export const ProjectCard: React.FC<ProjectCardProps> = ({
   project,
-  isSolo = false,
+  isSolo,
   canManageFolders = false,
   onRequestMoveFolder,
 }) => {
   const navigate = useNavigate()
-  const statusInfo = PROJECT_STATUS_CONFIG[project.status]
-  const projectDashboardUrl = getProjectUrl(project, "dashboard")
+
+  const statusConfig =
+    PROJECT_STATUS_CONFIG[project.status] || PROJECT_STATUS_CONFIG.planning
+  const projectMeasurementsCount = project.measurementsCount ?? 0
+  const activeMembersCount = project.activeMembersCount ?? 0
+
+  const handleOpenProject = () => {
+    navigate(getProjectUrl(project, "dashboard"))
+  }
 
   return (
     <Card
-      onClick={() => navigate(projectDashboardUrl)}
-      className="group cursor-pointer border-slate-200/90 bg-white shadow-2xs transition-all hover:border-amber-400/80 hover:shadow-md"
+      onClick={handleOpenProject}
+      className="group relative border-slate-200/90 bg-white shadow-2xs hover:shadow-md hover:border-amber-300 transition-all cursor-pointer overflow-hidden flex flex-col justify-between"
     >
-      <CardContent className="p-5 flex flex-col justify-between h-full space-y-4">
+      <div
+        className={`h-1.5 w-full ${
+          project.status === "active"
+            ? "bg-amber-500"
+            : project.status === "completed"
+              ? "bg-emerald-500"
+              : project.status === "paused"
+                ? "bg-orange-400"
+                : project.status === "cancelled"
+                  ? "bg-rose-400"
+                  : "bg-blue-500"
+        }`}
+      />
+
+      <CardContent className="p-5 flex-1 flex flex-col justify-between space-y-4">
         <div className="space-y-3">
-          {/* Topo: Ícone de Projeto (Briefcase) + Status Badge + Menu Dropdown */}
           <div className="flex items-start justify-between gap-2">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-amber-400 shadow-2xs">
-              <Briefcase className="h-5 w-5" />
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="inline-flex items-center rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-mono font-bold text-slate-700 border border-slate-200/70">
+                {project.code}
+              </span>
+              {project.folderName && (
+                <span className="inline-flex items-center rounded-md bg-amber-50/80 px-2 py-0.5 text-[10px] font-semibold text-amber-800 border border-amber-200/70">
+                  {project.folderName}
+                </span>
+              )}
+              {project.originBudgetId && (
+                <span className="inline-flex items-center rounded-md bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 border border-emerald-200/70">
+                  Via Orçamento
+                </span>
+              )}
             </div>
 
-            <div
-              className="flex items-center gap-1.5"
-              onClick={(e) => e.stopPropagation()}
-            >
+            <div className="flex items-center gap-1">
+              {canManageFolders && onRequestMoveFolder && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    onRequestMoveFolder(project)
+                  }}
+                  title="Mover projeto de pasta"
+                  aria-label="Mover projeto de pasta"
+                  className="h-7 w-7 text-slate-400 hover:text-amber-700 hover:bg-amber-50"
+                >
+                  <FolderInput className="h-3.5 w-3.5" />
+                </Button>
+              )}
               <Badge
                 variant="outline"
-                className={`text-[11px] font-semibold ${statusInfo.badgeClass}`}
+                className={`text-[10px] font-bold px-2 py-0.5 border ${statusConfig.badgeClass}`}
               >
-                {statusInfo.label}
+                {statusConfig.label}
               </Badge>
-
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="h-7 w-7 text-slate-400 hover:text-slate-900 hover:bg-slate-100"
-                    title="Opções do projeto"
-                  >
-                    <MoreHorizontal className="h-4 w-4" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-48">
-                  <DropdownMenuItem
-                    onClick={() => navigate(projectDashboardUrl)}
-                  >
-                    <ExternalLink className="h-4 w-4 text-slate-500" />
-                    <span>Abrir Projeto</span>
-                  </DropdownMenuItem>
-
-                  {canManageFolders && onRequestMoveFolder && (
-                    <>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem
-                        onClick={() => onRequestMoveFolder(project)}
-                      >
-                        <FolderInput className="h-4 w-4 text-amber-600" />
-                        <span>Mover para pasta</span>
-                      </DropdownMenuItem>
-                    </>
-                  )}
-                </DropdownMenuContent>
-              </DropdownMenu>
             </div>
           </div>
 
-          {/* Título, Cliente, Pasta e Endereço */}
-          <div className="space-y-1.5">
-            {project.folderName && (
-              <div className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
-                <Folder className="h-3 w-3 text-amber-600" />
-                <span className="truncate max-w-[180px]">{project.folderName}</span>
-              </div>
-            )}
-
-            <h3 className="font-bold text-slate-900 group-hover:text-amber-700 transition-colors line-clamp-2 leading-snug">
+          <div>
+            <h3 className="text-base font-bold text-slate-900 group-hover:text-amber-700 transition-colors leading-snug line-clamp-2">
               {project.title}
             </h3>
-            <div className="flex items-center gap-1.5 text-xs text-slate-500">
-              <Building2 className="h-3.5 w-3.5 text-slate-400 shrink-0" />
-              <span className="truncate">{project.resolvedClientName}</span>
-            </div>
-            {project.address && (
-              <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
-                <MapPin className="h-3.5 w-3.5 text-slate-400 shrink-0" />
-                <span className="truncate">{project.address}</span>
+
+            <div className="mt-2 space-y-1">
+              <div className="flex items-center gap-1.5 text-xs text-slate-600 font-medium">
+                <Building2 className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                <span className="truncate">{project.clientName}</span>
               </div>
-            )}
+              {project.address && (
+                <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
+                  <MapPin className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                  <span className="truncate">{project.address}</span>
+                </div>
+              )}
+              {project.expectedEndDate && (
+                <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
+                  <Calendar className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                  <span>
+                    Previsão:{" "}
+                    {new Date(
+                      `${project.expectedEndDate.slice(0, 10)}T00:00:00`
+                    ).toLocaleDateString("pt-BR")}
+                  </span>
+                </div>
+              )}
+            </div>
           </div>
         </div>
 
-        {/* Rodapé: Contadores (Ícone File para Medições) e Link */}
-        <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-3 text-xs text-slate-600">
-            <span className="inline-flex items-center gap-1 font-medium">
-              <File className="h-3.5 w-3.5 text-slate-400" />
-              {project.measurementsCount}{" "}
-              {project.measurementsCount === 1 ? "medição" : "medições"}
+        <div className="space-y-3 pt-3 border-t border-slate-100">
+          {project.hasCommercialData &&
+          project.approvedBudgetTotal !== undefined &&
+          project.approvedBudgetTotal !== null ? (
+            <div className="flex items-center justify-between text-xs bg-slate-50/70 rounded-lg px-3 py-2 border border-slate-100">
+              <span className="text-slate-500 font-medium">Valor Previsto:</span>
+              <span className="font-mono font-bold text-slate-900">
+                {formatCurrency(project.approvedBudgetTotal)}
+              </span>
+            </div>
+          ) : (
+            <div className="flex items-center justify-between text-xs bg-slate-50/70 rounded-lg px-3 py-2 border border-slate-100">
+              <span className="text-slate-500 font-medium flex items-center gap-1.5">
+                <Layers className="h-3.5 w-3.5 text-slate-400" />
+                Escopo Previsto:
+              </span>
+              <span className="font-mono font-bold text-slate-800">
+                {project.scopeItemsCount}{" "}
+                {project.scopeItemsCount === 1 ? "item" : "itens"}
+              </span>
+            </div>
+          )}
+
+          <div className="flex items-center justify-between text-xs text-slate-500">
+            <div className="flex items-center gap-3">
+              <span className="flex items-center gap-1 font-medium text-slate-600">
+                <File className="h-3.5 w-3.5 text-slate-400" />
+                {projectMeasurementsCount}{" "}
+                {projectMeasurementsCount === 1 ? "medição" : "medições"}
+              </span>
+
+              {!isSolo && (
+                <span className="flex items-center gap-1 font-medium text-slate-600">
+                  <Users className="h-3.5 w-3.5 text-slate-400" />
+                  {activeMembersCount}/{project.maxMembers}
+                </span>
+              )}
+            </div>
+
+            <span className="inline-flex items-center gap-1 text-xs font-bold text-amber-700 group-hover:translate-x-0.5 transition-transform">
+              <span>Abrir</span>
+              <ArrowRight className="h-3.5 w-3.5" />
             </span>
-
-            {!isSolo && (
-              <span className="inline-flex items-center gap-1 font-medium">
-                <Users className="h-3.5 w-3.5 text-slate-400" />
-                {project.activeMembersCount}/{project.maxMembers}
-              </span>
-            )}
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            {project.pendingMeasurementsCount > 0 && (
-              <span
-                className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-700 border border-amber-200"
-                title="Medições aguardando conferência"
-              >
-                <Clock className="h-2.5 w-2.5" />
-                {project.pendingMeasurementsCount}
-              </span>
-            )}
-            <ArrowRight className="h-4 w-4 text-slate-400 transition-transform group-hover:translate-x-1 group-hover:text-amber-600" />
           </div>
         </div>
       </CardContent>

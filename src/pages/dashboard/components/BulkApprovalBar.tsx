@@ -5,6 +5,7 @@ import { formatCurrency } from "@/utils/calculations"
 interface BulkApprovalBarProps {
   selectedCount: number
   totalAmount: number
+  isSubmitting?: boolean
   onClearSelection: () => void
   onBulkApprove: () => void
 }
@@ -12,6 +13,7 @@ interface BulkApprovalBarProps {
 export function BulkApprovalBar({
   selectedCount,
   totalAmount,
+  isSubmitting = false,
   onClearSelection,
   onBulkApprove,
 }: BulkApprovalBarProps) {
@@ -26,7 +28,10 @@ export function BulkApprovalBar({
           </div>
           <div>
             <p className="text-xs font-semibold text-slate-200">
-              {selectedCount} {selectedCount === 1 ? "medição selecionada" : "medições selecionadas"}
+              {selectedCount}{" "}
+              {selectedCount === 1
+                ? "medição selecionada"
+                : "medições selecionadas"}
             </p>
             <p className="text-xs text-slate-400">
               Total consolidado:{" "}
@@ -42,6 +47,7 @@ export function BulkApprovalBar({
             type="button"
             variant="ghost"
             size="sm"
+            disabled={isSubmitting}
             onClick={onClearSelection}
             className="text-xs text-slate-400 hover:text-white hover:bg-slate-800 h-9 px-3"
           >
@@ -52,11 +58,16 @@ export function BulkApprovalBar({
           <Button
             type="button"
             size="sm"
+            disabled={isSubmitting}
             onClick={onBulkApprove}
             className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs h-9 px-4 shadow-sm gap-1.5"
           >
             <CheckCircle2 className="h-4 w-4" />
-            <span>Aprovar Selecionadas ({selectedCount})</span>
+            <span>
+              {isSubmitting
+                ? "Aprovando..."
+                : `Aprovar Selecionadas (${selectedCount})`}
+            </span>
           </Button>
         </div>
       </div>

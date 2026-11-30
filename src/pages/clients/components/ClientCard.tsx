@@ -1,17 +1,16 @@
-import { useState } from "react"
 import {
   Building2,
+  History,
+  Mail,
   MapPin,
   MessageCircle,
-  Mail,
   Pencil,
-  Trash2,
   Plus,
-  History,
+  Power,
 } from "lucide-react"
-import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card"
 import { useAuthStore } from "@/stores/authStore"
 import type { Client } from "@/types/client"
 import { CLIENT_TYPE_CONFIG } from "@/types/client"
@@ -19,37 +18,57 @@ import { formatCurrency } from "@/utils/calculations"
 
 interface ClientCardProps {
   client: Client
+  canManage: boolean
+  isTogglingStatus: boolean
   onEdit: (client: Client) => void
   onOpenHistory: (client: Client) => void
   onCreateMeasurement: (client: Client) => void
-  onDelete: (id: string) => void
+  onToggleStatus: (client: Client) => void
 }
 
 export function ClientCard({
   client,
+  canManage,
+  isTogglingStatus,
   onEdit,
   onOpenHistory,
   onCreateMeasurement,
-  onDelete,
+  onToggleStatus,
 }: ClientCardProps) {
-  const [showConfirmDelete, setShowConfirmDelete] = useState(false)
   const user = useAuthStore((state) => state.user)
   const isSolo = user?.role === "SOLO"
+  const isActive = client.status === "active"
 
-  const typeConfig = CLIENT_TYPE_CONFIG[client.type] || CLIENT_TYPE_CONFIG.residential
+  const typeConfig =
+    CLIENT_TYPE_CONFIG[client.type] || CLIENT_TYPE_CONFIG.residential
   const cleanPhone = client.phone.replace(/\D/g, "")
   const whatsappUrl = `https://wa.me/55${cleanPhone}`
 
   const addressFormatted = client.address
-    ? [client.address.street, client.address.number, client.address.neighborhood, client.address.city, client.address.state]
+    ? [
+        client.address.street,
+        client.address.number,
+        client.address.neighborhood,
+        client.address.city,
+        client.address.state,
+      ]
         .filter(Boolean)
         .join(", ")
     : ""
 
   return (
-    <Card className="flex flex-col justify-between border-slate-200/90 bg-white shadow-2xs hover:shadow-md transition-all duration-200 relative group overflow-hidden">
-      {/* Top Color Accent */}
-      <div className="h-1 w-full bg-slate-200 group-hover:bg-amber-500 transition-colors" />
+    <Card
+      className={`flex flex-col justify-between border-slate-200/90 bg-white shadow-2xs hover:shadow-md transition-all duration-200 relative group overflow-hidden ${
+        !isActive ? "opacity-75" : ""
+      }`}
+    >
+      <div
+        className={`h-1 w-full transition-colors ${
+          isActive
+            ? "bg-slate-200 group-hover:bg-amber-500"
+            : "bg-slate-300"
+        }`}
+      />
 
       <CardHeader className="p-4 sm:p-5 pb-3 space-y-2.5">
         <div className="flex items-start justify-between gap-2">
@@ -60,9 +79,16 @@ export function ClientCard({
             {typeConfig.label}
           </Badge>
 
-          <span className="text-[11px] text-slate-400 font-mono">
-            {client.id}
-          </span>
+          <Badge
+            variant="outline"
+            className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+              isActive
+                ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                : "bg-slate-100 text-slate-600 border-slate-200"
+            }`}
+          >
+            {isActive ? "Ativo" : "Inativo"}
+          </Badge>
         </div>
 
         <div>
@@ -86,7 +112,6 @@ export function ClientCard({
       </CardHeader>
 
       <CardContent className="p-4 sm:p-5 pt-0 pb-3 space-y-3">
-        {/* Atalhos Rápidos de Contato */}
         <div className="flex flex-wrap items-center gap-2 pt-1">
           <a
             href={whatsappUrl}
@@ -110,14 +135,14 @@ export function ClientCard({
           )}
         </div>
 
-        {/* Resumo Financeiro & Medições */}
         <div className="rounded-xl bg-slate-50 border border-slate-100 p-3 flex items-center justify-between text-xs">
           <div>
             <span className="text-[10px] text-slate-400 uppercase font-semibold block">
               Medições:
             </span>
             <span className="font-bold text-slate-800">
-              {client.totalMeasurementsCount} {client.totalMeasurementsCount === 1 ? "medição" : "medições"}
+              {client.totalMeasurementsCount}{" "}
+              {client.totalMeasurementsCount === 1 ? "medição" : "medições"}
             </span>
           </div>
 
@@ -132,80 +157,63 @@ export function ClientCard({
         </div>
       </CardContent>
 
-      <CardFooter className="p-3 sm:p-4 pt-2 border-t border-slate-100 bg-slate-50/50 flex flex-col gap-2">
-        {showConfirmDelete ? (
-          <div className="flex items-center justify-between w-full gap-2 animate-in fade-in py-1">
-            <span className="text-xs text-rose-600 font-medium">
-              Excluir este cliente?
-            </span>
-            <div className="flex gap-1.5">
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-7 text-xs px-2.5"
-                onClick={() => setShowConfirmDelete(false)}
-              >
-                Não
-              </Button>
-              <Button
-                variant="destructive"
-                size="sm"
-                className="h-7 text-xs px-2.5 bg-rose-600 hover:bg-rose-700"
-                onClick={() => onDelete(client.id)}
-              >
-                Sim
-              </Button>
-            </div>
-          </div>
-        ) : (
-          <div className="flex items-center justify-between w-full">
-            <div className="flex items-center gap-1">
-              {isSolo && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => onCreateMeasurement(client)}
-                  className="h-8 text-xs font-semibold border-amber-300 text-amber-900 bg-amber-50/60 hover:bg-amber-100 gap-1 px-2.5 shadow-2xs"
-                  title="Lançar nova medição para este cliente"
-                >
-                  <Plus className="h-3.5 w-3.5 text-amber-600" />
-                  <span>Nova Medição</span>
-                </Button>
-              )}
+      <CardFooter className="p-3 sm:p-4 pt-2 border-t border-slate-100 bg-slate-50/50 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1">
+          {isSolo && isActive && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => onCreateMeasurement(client)}
+              className="h-8 text-xs font-semibold border-amber-300 text-amber-900 bg-amber-50/60 hover:bg-amber-100 gap-1 px-2.5 shadow-2xs"
+              title="Lançar nova medição para este cliente"
+            >
+              <Plus className="h-3.5 w-3.5 text-amber-600" />
+              <span>Nova Medição</span>
+            </Button>
+          )}
 
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => onOpenHistory(client)}
-                className="h-8 text-xs text-slate-600 hover:text-slate-900 hover:bg-slate-200/60 gap-1 px-2"
-                title="Ver histórico de medições deste cliente"
-              >
-                <History className="h-3.5 w-3.5 text-slate-400" />
-                <span className="hidden sm:inline">Histórico</span>
-              </Button>
-            </div>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => onOpenHistory(client)}
+            className="h-8 text-xs text-slate-600 hover:text-slate-900 hover:bg-slate-200/60 gap-1 px-2"
+            title="Ver detalhes, endereços e histórico"
+          >
+            <History className="h-3.5 w-3.5 text-slate-400" />
+            <span className="hidden sm:inline">Detalhes</span>
+          </Button>
+        </div>
 
-            <div className="flex items-center gap-1">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => onEdit(client)}
-                className="h-8 w-8 p-0 text-slate-500 hover:text-slate-900 hover:bg-slate-200/60"
-                title="Editar cliente"
-              >
-                <Pencil className="h-3.5 w-3.5" />
-              </Button>
+        {canManage && (
+          <div className="flex items-center gap-1">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => onEdit(client)}
+              className="h-8 w-8 p-0 text-slate-500 hover:text-slate-900 hover:bg-slate-200/60"
+              title="Editar cliente"
+            >
+              <Pencil className="h-3.5 w-3.5" />
+            </Button>
 
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setShowConfirmDelete(true)}
-                className="h-8 w-8 p-0 text-slate-400 hover:text-rose-600 hover:bg-rose-50"
-                title="Excluir cliente"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-              </Button>
-            </div>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={isTogglingStatus}
+              onClick={() => onToggleStatus(client)}
+              className={`h-8 w-8 p-0 ${
+                isActive
+                  ? "text-slate-400 hover:text-amber-700 hover:bg-amber-50"
+                  : "text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50"
+              }`}
+              title={isActive ? "Inativar cliente" : "Reativar cliente"}
+            >
+              <Power className="h-3.5 w-3.5" />
+            </Button>
           </div>
         )}
       </CardFooter>

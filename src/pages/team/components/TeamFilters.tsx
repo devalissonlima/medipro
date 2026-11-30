@@ -1,6 +1,6 @@
-import { Search, X, UserPlus } from "lucide-react"
-import { Input } from "@/components/ui/input"
+import { Search, UserPlus, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import type { TeamMemberStatus } from "@/types/team"
 
 interface TeamFiltersProps {
@@ -8,6 +8,7 @@ interface TeamFiltersProps {
   statusFilter: TeamMemberStatus | "all"
   statusCounts: Record<"all" | TeamMemberStatus, number>
   isAtLimit: boolean
+  isSoloTenant?: boolean
   onSearchChange: (q: string) => void
   onStatusChange: (s: TeamMemberStatus | "all") => void
   onOpenInvite: () => void
@@ -19,6 +20,7 @@ export function TeamFilters({
   statusFilter,
   statusCounts,
   isAtLimit,
+  isSoloTenant = false,
   onSearchChange,
   onStatusChange,
   onOpenInvite,
@@ -28,6 +30,8 @@ export function TeamFilters({
     { label: "Todos", value: "all" },
     { label: "Convite Enviado", value: "invite_sent" },
     { label: "Ativos", value: "active" },
+    { label: "Inativos", value: "inactive" },
+    { label: "Revogados", value: "revoked" },
   ]
 
   const hasActiveFilters = searchQuery !== "" || statusFilter !== "all"
@@ -38,7 +42,7 @@ export function TeamFilters({
         <div className="relative flex-1 max-w-md">
           <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400 pointer-events-none" />
           <Input
-            placeholder="Buscar por nome, e-mail ou tipo de conta..."
+            placeholder="Buscar por nome, e-mail ou função..."
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
             className="pl-9 pr-8 h-9 text-xs bg-slate-50/50 focus:bg-white"
@@ -57,18 +61,20 @@ export function TeamFilters({
           )}
         </div>
 
-        <Button
-          type="button"
-          onClick={onOpenInvite}
-          className={`gap-2 text-xs font-semibold h-9 px-4 shadow-xs ${
-            isAtLimit
-              ? "bg-amber-600 hover:bg-amber-700 text-white"
-              : "bg-slate-900 hover:bg-slate-800 text-white"
-          }`}
-        >
-          <UserPlus className="h-4 w-4 text-amber-400" />
-          <span>Novo Membro</span>
-        </Button>
+        {!isSoloTenant && (
+          <Button
+            type="button"
+            onClick={onOpenInvite}
+            className={`gap-2 text-xs font-semibold h-9 px-4 shadow-xs ${
+              isAtLimit
+                ? "bg-amber-600 hover:bg-amber-700 text-white"
+                : "bg-slate-900 hover:bg-slate-800 text-white"
+            }`}
+          >
+            <UserPlus className="h-4 w-4 text-amber-400" />
+            <span>Novo Membro</span>
+          </Button>
+        )}
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-100">
@@ -112,7 +118,7 @@ export function TeamFilters({
             onClick={onClearFilters}
             className="text-xs text-amber-700 hover:text-amber-800 hover:bg-amber-50 h-7 px-2"
           >
-            Limpar filtros ativos
+            Limpar filtros
           </Button>
         )}
       </div>

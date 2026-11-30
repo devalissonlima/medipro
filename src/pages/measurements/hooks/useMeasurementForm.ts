@@ -1,193 +1,276 @@
-import { useState, useMemo, useEffect } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { useNavigate, useParams, useSearchParams } from "react-router-dom"
-import { useMeasurementsStore } from "@/stores/measurementsStore"
-import { useClientsStore } from "@/stores/clientsStore"
-import { useProjectsStore } from "@/stores/projectsStore"
+import { useToast } from "@/components/ui/use-toast"
+import {
+  useCatalogItems,
+  useMeasurementUnits,
+} from "@/hooks/api/useCatalog"
+import { useClientsList } from "@/hooks/api/useClients"
+import {
+  useAddMeasurementCost,
+  useAddMeasurementEvidence,
+  useCreateMeasurement,
+  useDeleteMeasurementCost,
+  useDeleteMeasurementEvidence,
+  useMeasurementDetail,
+  useSubmitMeasurement,
+  useUpdateMeasurement,
+} from "@/hooks/api/useMeasurements"
+import { useProjectDetail, useProjectsList } from "@/hooks/api/useProjects"
+import { useCurrentTenant, useTenantMembers } from "@/hooks/api/useTenancy"
+import { getApiErrorMessage } from "@/lib/fetchApi"
 import { useAuthStore } from "@/stores/authStore"
+import type {
+  MeasurementCostInput,
+  MeasurementItemInput,
+  MeasurementUnitResponse,
+} from "@/types/api"
+import type {
+  AuditStatus,
+  MeasurementServiceItem,
+  OperationalCosts,
+} from "@/types/measurement"
 import {
   normalizeMeasurementUnit,
   type CatalogItemType,
   type ServiceItem,
 } from "@/types/service"
-import type {
-  MeasurementServiceItem,
-  OperationalCosts,
-  Measurement,
-  AuditStatus,
-} from "@/types/measurement"
 import {
-  calculateItemSubtotal,
-  calculateServicesTotal,
-  calculateOperationalCostsTotal,
   calculateGrandTotal,
+  calculateItemSubtotal,
+  calculateOperationalCostsTotal,
+  calculateServicesTotal,
 } from "@/utils/calculations"
+import { mapMeasurementDetailToView } from "@/utils/measurementMappers"
+import {
+  mapProjectListItemToView,
+  mapProjectScopeItemToView,
+  type ProjectScopeItemView,
+  type ProjectView,
+} from "@/utils/projectMappers"
 
-export function useMeasurementForm(initialData?: Partial<Measurement>) {
+function detectDataUrlMimeType(url: string): string {
+  const match = /^data:([^;]+);/i.exec(url)
+  return match?.[1] || "image/jpeg"
+}
+
+export function useMeasurementForm() {
   const navigate = useNavigate()
+  const { toast } = useToast()
   const params = useParams<{ id?: string }>()
   const [searchParams] = useSearchParams()
 
-  const editId = params.id || searchParams.get("editId") || initialData?.id
+  const user = useAuthStore((state) => state.user)
+  const activeTenantId = useAuthStore((state) => state.activeTenantId) || ""
+
+  const editId = params.id || searchParams.get("editId") || undefined
   const preselectedClientId = searchParams.get("clientId")
   const preselectedProjectId = searchParams.get("projectId")
 
-  const { measurements, addMeasurement, updateMeasurement, openShareModal, setNotification } =
-    useMeasurementsStore()
-  const clients = useClientsStore((state) => state.clients)
-  const { projects, members } = useProjectsStore()
-  const user = useAuthStore((state) => state.user)
-
-  // Localiza a medição existente para edição, se houver
-  const existingMeasurement = useMemo(() => {
-    if (!editId) return null
-    return measurements.find((m) => m.id === editId) || null
-  }, [measurements, editId])
-
-  const isApproved = existingMeasurement?.status === "approved"
-  const isEditing = !!existingMeasurement
-
-  // Regras RBAC do formulário
   const requiresProjectSelection =
     user?.role === "MEMBER" || user?.role === "PROJECT_SUPERVISOR"
+  const canSelectLeader =
+    user?.role === "MANAGER" || user?.role === "MASTER"
 
-  // Projetos disponíveis conforme o perfil
-  const availableProjects = useMemo(() => {
-    if (!user) return []
-    const tenantProjects = projects.filter((p) => p.tenantId === user.tenantId)
-
-    if (requiresProjectSelection) {
-      const activeProjectIds = new Set(
-        members
-          .filter(
-            (m) =>
-              m.status === "active" &&
-              (m.userId === user.id || m.userEmail === user.email)
-          )
-          .map((m) => m.projectId)
-      )
-      return tenantProjects.filter(
-        (p) => activeProjectIds.has(p.id) && p.status !== "completed"
-      )
-    }
-
-    return tenantProjects
-  }, [projects, members, user, requiresProjectSelection])
-
-  // Estados dos campos do formulário
-  const [title, setTitle] = useState(
-    existingMeasurement?.title || initialData?.title || ""
+  const { data: existingDetail, isLoading: isLoadingDetail } =
+    useMeasurementDetail(editId)
+  const { data: projectsPage, isLoading: isLoadingProjects } = useProjectsList({
+    page: 1,
+    pageSize: 100,
+  })
+  const { data: clientsPage } = useClientsList({
+    page: 1,
+    pageSize: 100,
+    status: "active",
+  })
+  const { data: catalogPage, isLoading: isLoadingCatalog } = useCatalogItems({
+    page: 1,
+    pageSize: 100,
+    isActive: true,
+  })
+  const { data: units = [] } = useMeasurementUnits()
+  const { data: tenantMembersPage } = useTenantMembers(
+    { page: 1, pageSize: 100 },
+    canSelectLeader
   )
+  const { data: currentTenant } = useCurrentTenant()
+
+  const createMeasurementMutation = useCreateMeasurement()
+  const updateMeasurementMutation = useUpdateMeasurement()
+  const addEvidenceMutation = useAddMeasurementEvidence()
+  const deleteEvidenceMutation = useDeleteMeasurementEvidence()
+  const addCostMutation = useAddMeasurementCost()
+  const deleteCostMutation = useDeleteMeasurementCost()
+  const submitMeasurementMutation = useSubmitMeasurement()
+
+  const [initialized, setInitialized] = useState(false)
+  const [title, setTitle] = useState("")
   const [date, setDate] = useState(
-    existingMeasurement?.date ||
-      initialData?.date ||
-      new Date().toISOString().split("T")[0]
+    () => new Date().toISOString().split("T")[0]
   )
-  const [location, setLocation] = useState(
-    existingMeasurement?.location || initialData?.location || ""
-  )
-  const [projectId, setProjectId] = useState(
-    existingMeasurement?.projectId || initialData?.projectId || ""
-  )
-  const [clientId, setClientId] = useState(
-    existingMeasurement?.clientId || initialData?.clientId || ""
-  )
-  const [clientName, setClientName] = useState(
-    existingMeasurement?.clientName || initialData?.clientName || ""
-  )
-  const [isTeamContext, setIsTeamContext] = useState(
-    existingMeasurement?.isTeamContext ??
-      initialData?.isTeamContext ??
-      requiresProjectSelection
-  )
-
-  const [items, setItems] = useState<MeasurementServiceItem[]>(
-    existingMeasurement?.items || initialData?.items || []
-  )
-
-  const [operationalCosts, setOperationalCosts] = useState<OperationalCosts>(
-    existingMeasurement?.operationalCosts ||
-      initialData?.operationalCosts || {
-        transport: 0,
-        lodging: 0,
-        food: 0,
-        extraSetup: 0,
-        notes: "",
-      }
-  )
-
+  const [location, setLocation] = useState("")
+  const [notes, setNotes] = useState("")
+  const [projectId, setProjectId] = useState("")
+  const [clientId, setClientId] = useState("")
+  const [clientName, setClientName] = useState("")
+  const [leaderMembershipId, setLeaderMembershipId] = useState("")
+  const [isTeamContext, setIsTeamContext] = useState(requiresProjectSelection)
+  const [items, setItems] = useState<MeasurementServiceItem[]>([])
+  const [operationalCosts, setOperationalCosts] = useState<OperationalCosts>({
+    transport: 0,
+    lodging: 0,
+    food: 0,
+    extraSetup: 0,
+    notes: "",
+  })
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [isSubmitting, setIsSubmitting] = useState(false)
 
-  // Atualiza estados se a medição existente for carregada após render inicial
-  useEffect(() => {
-    if (existingMeasurement) {
-      setTitle(existingMeasurement.title)
-      setDate(existingMeasurement.date)
-      setLocation(existingMeasurement.location || "")
-      setProjectId(existingMeasurement.projectId || "")
-      setClientId(existingMeasurement.clientId || "")
-      setClientName(existingMeasurement.clientName || "")
-      setIsTeamContext(existingMeasurement.isTeamContext)
-      setItems(existingMeasurement.items)
-      if (existingMeasurement.operationalCosts) {
-        setOperationalCosts(existingMeasurement.operationalCosts)
-      }
-    }
-  }, [existingMeasurement])
+  const serverItemIdsRef = useRef<Set<string>>(new Set())
+
+  const { data: selectedProjectDetail } = useProjectDetail(projectId || null)
+
+  const existingMeasurement = useMemo(() => {
+    return existingDetail ? mapMeasurementDetailToView(existingDetail) : null
+  }, [existingDetail])
+
+  const isEditing = Boolean(editId)
+  const isApproved =
+    existingMeasurement?.status === "approved" ||
+    existingMeasurement?.isLockedInPayout === true
+
+  const clients = useMemo(
+    () => clientsPage?.items ?? [],
+    [clientsPage?.items]
+  )
+
+  const tenantMembers = useMemo(() => {
+    return (tenantMembersPage?.items ?? []).filter(
+      (m) => m.status === "active" || m.status === "invite_sent"
+    )
+  }, [tenantMembersPage?.items])
+
+  const availableProjects = useMemo<ProjectView[]>(() => {
+    return (projectsPage?.items ?? []).map((item) =>
+      mapProjectListItemToView(item, 0, activeTenantId)
+    )
+  }, [projectsPage?.items, activeTenantId])
 
   const selectedProject = useMemo(
     () => availableProjects.find((p) => p.id === projectId) || null,
     [availableProjects, projectId]
   )
 
-  // Pré-seleciona projeto vindo da URL (?projectId=xxx) se não estiver editando
+  // Catálogo unificado de serviços/materiais da empresa
+  const { availableServices, catalogIdByServiceId } = useMemo(() => {
+    const idMap = new Map<string, string | null>()
+    const companyItems = catalogPage?.items ?? []
+
+    const mapped: ServiceItem[] = companyItems.map((cat) => {
+      idMap.set(cat.id, cat.id)
+      return {
+        id: cat.id,
+        itemType: cat.itemType,
+        name: cat.name,
+        category: cat.category,
+        unitId: cat.unit.id,
+        unitCode: cat.unit.code,
+        unitSymbol: cat.unit.symbol,
+        unit: normalizeMeasurementUnit(cat.unit.symbol || cat.unit.code),
+        basePrice: cat.defaultUnitPrice ?? 0,
+        complexityTags: cat.complexityTags,
+        description: cat.description ?? undefined,
+        isActive: cat.isActive,
+        createdAt: cat.createdAt,
+        updatedAt: cat.updatedAt,
+      }
+    })
+
+    return { availableServices: mapped, catalogIdByServiceId: idMap }
+  }, [catalogPage?.items])
+
+  // Inicializa no modo edição a partir do detalhe real
   useEffect(() => {
-    if (preselectedProjectId && !editId) {
+    if (editId && existingDetail && !initialized) {
+      const mapped = mapMeasurementDetailToView(existingDetail)
+      setTitle(mapped.title)
+      setDate(mapped.date.slice(0, 10))
+      setLocation(mapped.location || "")
+      setNotes(existingDetail.notes || "")
+      setProjectId(mapped.projectId || "")
+      setClientId(mapped.clientId || "")
+      setClientName(mapped.clientName || "")
+      setLeaderMembershipId(existingDetail.leaderMembershipId || "")
+      setIsTeamContext(mapped.isTeamContext)
+      setItems(mapped.items)
+      if (mapped.operationalCosts) {
+        setOperationalCosts(mapped.operationalCosts)
+      }
+      serverItemIdsRef.current = new Set(existingDetail.items.map((i) => i.id))
+      setInitialized(true)
+    }
+  }, [editId, existingDetail, initialized])
+
+  // Pré-seleção via query string ?projectId=
+  useEffect(() => {
+    if (preselectedProjectId && !editId && !projectId && availableProjects.length > 0) {
       const found = availableProjects.find((p) => p.id === preselectedProjectId)
       if (found) {
         setProjectId(found.id)
-        const linkedClient = clients.find((c) => c.id === found.clientId)
-        if (linkedClient) {
-          setClientId(linkedClient.id)
-          setClientName(linkedClient.name)
-        } else if (found.clientName) {
-          setClientId(found.clientId)
-          setClientName(found.clientName)
+        setClientId(found.clientId)
+        setClientName(found.clientName)
+        if (!location.trim() && found.address) {
+          setLocation(found.address)
         }
       }
     }
-  }, [preselectedProjectId, editId, availableProjects, clients])
+  }, [preselectedProjectId, editId, projectId, availableProjects, location])
 
-  // Pré-seleciona cliente vindo da URL (?clientId=xxx) se não estiver editando
+  // Pré-seleção via query string ?clientId=
   useEffect(() => {
-    if (preselectedClientId && !requiresProjectSelection && !editId) {
+    if (
+      preselectedClientId &&
+      !requiresProjectSelection &&
+      !editId &&
+      !clientId &&
+      clients.length > 0
+    ) {
       const found = clients.find((c) => c.id === preselectedClientId)
       if (found) {
         setClientId(found.id)
-        setClientName(found.name)
+        setClientName(found.companyName || found.name)
         setIsTeamContext(false)
-        if (found.address) {
-          const addressText = [
-            found.address.street,
-            found.address.neighborhood,
-            found.address.city,
+        if (!location.trim() && found.primaryAddress) {
+          const addr = [
+            found.primaryAddress.street,
+            found.primaryAddress.neighborhood,
+            found.primaryAddress.city,
           ]
             .filter(Boolean)
             .join(", ")
-          if (addressText) setLocation(addressText)
+          if (addr) setLocation(addr)
         }
       }
     }
-  }, [preselectedClientId, editId, clients, requiresProjectSelection])
+  }, [
+    preselectedClientId,
+    requiresProjectSelection,
+    editId,
+    clientId,
+    clients,
+    location,
+  ])
 
   const handleSelectProject = (newProjectId: string) => {
     if (isApproved) return
     setProjectId(newProjectId)
     const proj = availableProjects.find((p) => p.id === newProjectId)
     if (proj) {
-      const linkedClient = clients.find((c) => c.id === proj.clientId)
       setClientId(proj.clientId)
-      setClientName(linkedClient?.name || proj.clientName || "")
+      setClientName(proj.clientName)
+      if (!location.trim() && proj.address) {
+        setLocation(proj.address)
+      }
     }
     if (errors.project) {
       setErrors((prev) => {
@@ -198,57 +281,55 @@ export function useMeasurementForm(initialData?: Partial<Measurement>) {
     }
   }
 
-  // Escopo do Projeto Selecionado
-  const projectScopeItems = useMemo(() => {
-    return selectedProject?.scopeItems || []
-  }, [selectedProject])
+  const projectScopeItems = useMemo<ProjectScopeItemView[]>(() => {
+    if (!selectedProjectDetail) return []
+    return selectedProjectDetail.scopeItems.map((s) =>
+      mapProjectScopeItemToView(s, selectedProjectDetail.id)
+    )
+  }, [selectedProjectDetail])
 
-  // Quantidade já executada para cada item de escopo por outras medições da obra
+  // Quantidade executada por OUTRAS medições nesta obra (usando agregado real do servidor)
   const scopeItemExecutions = useMemo(() => {
-    if (!projectId) return new Map<string, number>()
     const map = new Map<string, number>()
+    if (!projectId) return map
 
-    measurements
-      .filter(
-        (m) =>
-          m.projectId === projectId &&
-          m.id !== editId &&
-          m.status !== "rejected"
-      )
-      .forEach((m) => {
-        m.items?.forEach((serviceItem) => {
-          const match = projectScopeItems.find(
-            (s) =>
-              (serviceItem.masterServiceId &&
-                s.masterServiceId === serviceItem.masterServiceId) ||
-              s.serviceName.toLowerCase() ===
-                serviceItem.serviceName.toLowerCase()
-          )
-          if (match) {
-            const current = map.get(match.id) || 0
-            map.set(match.id, current + serviceItem.quantity)
-          }
-        })
-      })
+    for (const s of projectScopeItems) {
+      let otherQty = s.measuredQuantity
+      if (existingDetail && existingDetail.projectId === projectId) {
+        const matchExisting = existingDetail.items.find(
+          (i) => i.projectScopeItemId === s.id
+        )
+        if (matchExisting) {
+          otherQty = matchExisting.previouslyMeasuredQuantity
+        }
+      }
+      map.set(s.id, Math.max(0, otherQty))
+    }
     return map
-  }, [measurements, projectId, editId, projectScopeItems])
+  }, [projectId, projectScopeItems, existingDetail])
 
   const findScopeItem = (service: {
+    id?: string
     name?: string
     serviceName?: string
-    id?: string
     masterServiceId?: string
+    projectScopeItemId?: string | null
   }) => {
+    if (service.projectScopeItemId) {
+      const exact = projectScopeItems.find(
+        (s) => s.id === service.projectScopeItemId
+      )
+      if (exact) return exact
+    }
     const sName = service.name || service.serviceName || ""
     const sId = service.masterServiceId || service.id
     return projectScopeItems.find(
       (s) =>
-        (sName && s.serviceName.toLowerCase() === sName.toLowerCase()) ||
-        (sId && s.masterServiceId === sId)
+        (sId && s.catalogItemId === sId) ||
+        (sName && s.serviceName.toLowerCase() === sName.toLowerCase())
     )
   }
 
-  // Cálculos reativos em tempo real
   const servicesTotal = useMemo(() => calculateServicesTotal(items), [items])
   const costsTotal = useMemo(
     () => calculateOperationalCostsTotal(operationalCosts),
@@ -259,7 +340,6 @@ export function useMeasurementForm(initialData?: Partial<Measurement>) {
     [servicesTotal, costsTotal]
   )
 
-  // Quebra de totais por natureza da composição (Mão de Obra / Materiais / Terceiros)
   const typeBreakdown = useMemo(() => {
     return items.reduce(
       (acc, item) => {
@@ -273,7 +353,6 @@ export function useMeasurementForm(initialData?: Partial<Measurement>) {
     )
   }, [items])
 
-  // Separação financeira: No Escopo vs. Em Auditoria (Excedente + Fora de Escopo)
   const inScopeTotal = useMemo(() => {
     return items.reduce((sum, item) => {
       if (item.isOutOfScope) return sum
@@ -287,9 +366,7 @@ export function useMeasurementForm(initialData?: Partial<Measurement>) {
 
   const auditPendingTotal = useMemo(() => {
     return items.reduce((sum, item) => {
-      if (item.isOutOfScope) {
-        return sum + item.subtotal
-      }
+      if (item.isOutOfScope) return sum + item.subtotal
       if (item.isExceeded && item.exceededQuantity) {
         return sum + calculateItemSubtotal(item.exceededQuantity, item.unitPrice)
       }
@@ -305,18 +382,19 @@ export function useMeasurementForm(initialData?: Partial<Measurement>) {
     let exceededQuantity: number | undefined = undefined
     let auditStatus: AuditStatus = "not_required"
 
-    if (forceOutOfScope || !matchedScope) {
-      if (forceOutOfScope || (projectScopeItems.length > 0 && !matchedScope)) {
-        auditStatus = "pending"
-      }
-    } else {
+    if (forceOutOfScope || (projectScopeItems.length > 0 && !matchedScope)) {
+      auditStatus = "pending"
+    } else if (matchedScope) {
       const otherQty = scopeItemExecutions.get(matchedScope.id) || 0
       const existingInForm = items
         .filter(
           (i) =>
             !i.isOutOfScope &&
-            (i.masterServiceId === matchedScope.masterServiceId ||
-              i.serviceName.toLowerCase() === matchedScope.serviceName.toLowerCase())
+            (i.projectScopeItemId === matchedScope.id ||
+              (i.masterServiceId &&
+                i.masterServiceId === matchedScope.catalogItemId) ||
+              i.serviceName.toLowerCase() ===
+                matchedScope.serviceName.toLowerCase())
         )
         .reduce((sum, i) => sum + i.quantity, 0)
 
@@ -328,22 +406,39 @@ export function useMeasurementForm(initialData?: Partial<Measurement>) {
       }
     }
 
+    const basePrice =
+      matchedScope?.unitSalePrice && matchedScope.unitSalePrice > 0
+        ? matchedScope.unitSalePrice
+        : (service.basePrice ?? 0)
+
+    const catalogItemId = catalogIdByServiceId.get(service.id) ?? null
+    const resolvedUnit = normalizeMeasurementUnit(
+      matchedScope ? matchedScope.unit : service.unit
+    )
+    const resolvedUnitId = matchedScope?.unitId || service.unitId
+
     const newItem: MeasurementServiceItem = {
-      id: `item-${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 5)}`,
-      masterServiceId: matchedScope?.masterServiceId,
+      id: `item-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      masterServiceId: catalogItemId ?? undefined,
       serviceId: service.id,
-      itemType: service.itemType || "labor",
+      projectScopeItemId: matchedScope?.id ?? null,
+      unitId: resolvedUnitId,
+      itemType: matchedScope?.itemType || service.itemType || "labor",
       serviceName: service.name,
       materialName: "",
-      unit: normalizeMeasurementUnit(matchedScope ? matchedScope.unit : service.unit),
+      unit: resolvedUnit,
       quantity: 1,
-      unitPrice: service.basePrice,
-      subtotal: calculateItemSubtotal(1, service.basePrice),
-      isOutOfScope: forceOutOfScope,
+      unitPrice: basePrice,
+      subtotal: calculateItemSubtotal(1, basePrice),
+      isOutOfScope:
+        forceOutOfScope || (projectScopeItems.length > 0 && !matchedScope),
       isExceeded,
       exceededQuantity,
       exceededReason: isExceeded ? "client_additive" : undefined,
-      auditStatus: forceOutOfScope ? "pending" : auditStatus,
+      auditStatus:
+        forceOutOfScope || (projectScopeItems.length > 0 && !matchedScope)
+          ? "pending"
+          : auditStatus,
     }
 
     setItems((prev) => [...prev, newItem])
@@ -363,18 +458,23 @@ export function useMeasurementForm(initialData?: Partial<Measurement>) {
   const addManualItem = (itemType: CatalogItemType = "labor") => {
     if (isApproved) return
     const isOutOfScopeContext = projectScopeItems.length > 0
+    const defaultUnitObj =
+      itemType === "subcontract"
+        ? units.find((u) => u.code === "diaria") || units[0]
+        : itemType === "material"
+          ? units.find((u) => u.code === "un") || units[0]
+          : units.find((u) => u.code === "m2") || units[0]
+
     const newItem: MeasurementServiceItem = {
-      id: `item-${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 5)}`,
+      id: `item-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
       serviceId: `manual-${Date.now().toString(36)}`,
+      unitId: defaultUnitObj?.id ?? null,
       itemType,
       serviceName: "",
       materialName: "",
-      unit:
-        itemType === "subcontract"
-          ? "diária"
-          : itemType === "material"
-          ? "unidade"
-          : "m²",
+      unit: normalizeMeasurementUnit(
+        defaultUnitObj?.symbol || defaultUnitObj?.code || "m2"
+      ),
       quantity: 1,
       unitPrice: 0,
       subtotal: 0,
@@ -399,6 +499,7 @@ export function useMeasurementForm(initialData?: Partial<Measurement>) {
       | "serviceName"
       | "materialName"
       | "unit"
+      | "unitId"
       | "itemType"
       | "quantity"
       | "unitPrice",
@@ -417,6 +518,8 @@ export function useMeasurementForm(initialData?: Partial<Measurement>) {
           updated.materialName = String(value)
         } else if (field === "unit") {
           updated.unit = String(value)
+        } else if (field === "unitId") {
+          updated.unitId = String(value) || null
         } else if (field === "itemType") {
           updated.itemType = value as CatalogItemType
         } else if (field === "quantity") {
@@ -425,25 +528,29 @@ export function useMeasurementForm(initialData?: Partial<Measurement>) {
           updated.quantity = num
           updated.subtotal = calculateItemSubtotal(num, updated.unitPrice)
 
-          // Recalcula trava elástica se não for fora de escopo
           if (!updated.isOutOfScope) {
             const matchedScope = findScopeItem(updated)
             if (matchedScope) {
-              const otherInProject = scopeItemExecutions.get(matchedScope.id) || 0
+              const otherInProject =
+                scopeItemExecutions.get(matchedScope.id) || 0
               const otherInForm = items
                 .filter(
                   (i) =>
                     i.id !== itemId &&
                     !i.isOutOfScope &&
-                    (i.masterServiceId === matchedScope.masterServiceId ||
-                      i.serviceName.toLowerCase() === matchedScope.serviceName.toLowerCase())
+                    (i.projectScopeItemId === matchedScope.id ||
+                      (i.masterServiceId &&
+                        i.masterServiceId === matchedScope.catalogItemId) ||
+                      i.serviceName.toLowerCase() ===
+                        matchedScope.serviceName.toLowerCase())
                 )
                 .reduce((sum, i) => sum + i.quantity, 0)
 
               const totalCombined = otherInProject + otherInForm + num
               if (totalCombined > matchedScope.maxQuantity) {
                 updated.isExceeded = true
-                updated.exceededQuantity = totalCombined - matchedScope.maxQuantity
+                updated.exceededQuantity =
+                  totalCombined - matchedScope.maxQuantity
                 updated.auditStatus = "pending"
                 if (!updated.exceededReason) {
                   updated.exceededReason = "client_additive"
@@ -494,7 +601,20 @@ export function useMeasurementForm(initialData?: Partial<Measurement>) {
     }))
   }
 
-  const validate = (): boolean => {
+  const resolveUnit = (item: MeasurementServiceItem): MeasurementUnitResponse | undefined => {
+    const normalized = normalizeMeasurementUnit(item.unit)
+    return (
+      units.find(
+        (u) =>
+          (item.unitId && u.id === item.unitId) ||
+          u.code === item.unit ||
+          u.symbol === item.unit ||
+          normalizeMeasurementUnit(u.code) === normalized
+      ) || units[0]
+    )
+  }
+
+  const validateForSubmit = (): boolean => {
     const newErrors: Record<string, string> = {}
 
     if (!title.trim()) {
@@ -502,11 +622,12 @@ export function useMeasurementForm(initialData?: Partial<Measurement>) {
     }
 
     if (requiresProjectSelection && !projectId) {
-      newErrors.project = "Selecione a qual projeto esta medição será vinculada."
+      newErrors.project =
+        "Selecione a qual projeto esta medição será vinculada."
     }
 
-    if (!requiresProjectSelection && !isTeamContext && !clientName.trim()) {
-      newErrors.client = "Selecione ou informe o cliente ou construtora."
+    if (!requiresProjectSelection && !isTeamContext && !clientId) {
+      newErrors.client = "Selecione ou cadastre o cliente contratante."
     }
 
     if (items.length === 0) {
@@ -520,7 +641,9 @@ export function useMeasurementForm(initialData?: Partial<Measurement>) {
           "Todos os itens devem possuir nome e quantidade maior que zero."
       }
 
-      // Validação de itens com excesso (trava elástica)
+      const requireEvidence =
+        currentTenant?.settings?.requireMeasurementEvidence ?? false
+
       const missingPhotoExceeded = items.find(
         (i) => i.isExceeded && !i.evidencePhotoUrl
       )
@@ -528,10 +651,10 @@ export function useMeasurementForm(initialData?: Partial<Measurement>) {
         newErrors.audit = `O item excedente "${missingPhotoExceeded.serviceName}" requer o envio de foto de evidência da obra para liberação.`
       }
 
-      // Validação de itens fora de escopo (serviço extra)
       const missingDetailsOutOfScope = items.find(
         (i) =>
-          i.isOutOfScope && (!i.justificationNotes?.trim() || !i.evidencePhotoUrl)
+          i.isOutOfScope &&
+          (!i.justificationNotes?.trim() || !i.evidencePhotoUrl)
       )
       if (missingDetailsOutOfScope) {
         if (!missingDetailsOutOfScope.justificationNotes?.trim()) {
@@ -540,144 +663,310 @@ export function useMeasurementForm(initialData?: Partial<Measurement>) {
           newErrors.audit = `O item fora de escopo "${missingDetailsOutOfScope.serviceName}" requer o envio de foto de evidência da obra.`
         }
       }
+
+      if (requireEvidence && !newErrors.audit) {
+        const missingGeneralEvidence = items.find((i) => !i.evidencePhotoUrl)
+        if (missingGeneralEvidence) {
+          newErrors.audit = `A empresa exige evidência fotográfica nos itens. Anexe uma foto ao item "${missingGeneralEvidence.serviceName}".`
+        }
+      }
     }
 
     setErrors(newErrors)
     return Object.keys(newErrors).length === 0
   }
 
-  const buildPayload = (status: "draft" | "pending") => {
-    const resolvedClientName =
-      selectedProject?.clientName ||
-      clientName ||
-      (isTeamContext ? "Liderança de Campo / Obra" : "Cliente")
+  const buildApiItems = (): MeasurementItemInput[] => {
+    return items.map((item, idx) => {
+      const resolvedUnit = resolveUnit(item)
+      const matchedScope = !item.isOutOfScope ? findScopeItem(item) : undefined
+      const unitPriceValue = Number(item.unitPrice) || 0
 
-    return {
-      title: title.trim(),
-      date,
-      location: location.trim(),
-      projectId: projectId || undefined,
-      projectTitle: selectedProject?.title || existingMeasurement?.projectTitle,
-      clientId: selectedProject?.clientId || clientId || undefined,
-      clientName: resolvedClientName,
-      isTeamContext: requiresProjectSelection ? true : isTeamContext,
-      collaboratorId: existingMeasurement?.collaboratorId || user?.id,
-      collaboratorName: existingMeasurement?.collaboratorName || user?.name,
-      collaboratorAvatar: existingMeasurement?.collaboratorAvatar || user?.avatarUrl,
-      leaderId: isTeamContext ? user?.id : undefined,
-      signatureUrl: user?.signatureUrl || existingMeasurement?.signatureUrl,
-      signatureName:
-        user?.signatureName || existingMeasurement?.signatureName || user?.name,
-      items,
-      operationalCosts,
-      servicesTotal,
-      costsTotal,
-      grandTotal,
-      status,
-    }
+      return {
+        id: serverItemIdsRef.current.has(item.id) ? item.id : null,
+        projectScopeItemId:
+          item.projectScopeItemId || matchedScope?.id || null,
+        catalogItemId: item.masterServiceId || null,
+        itemType: item.itemType || "labor",
+        environment: item.environment || null,
+        itemName: item.serviceName.trim() || `Item ${idx + 1}`,
+        materialName: item.materialName?.trim() || null,
+        unitId: resolvedUnit?.id || null,
+        unitCode: resolvedUnit?.code || "m2",
+        quantity: Number(item.quantity) || 0,
+        unitPrice: unitPriceValue,
+        payoutUnitPrice: unitPriceValue,
+        exceededReason: item.exceededReason || null,
+        justificationNotes: item.justificationNotes?.trim() || null,
+        sortOrder: idx + 1,
+      }
+    })
   }
 
-  // 1. Salvar como RASCUNHO (status: "draft")
-  const handleSaveDraft = async () => {
+  const buildApiCosts = (): MeasurementCostInput[] => {
+    const costList: MeasurementCostInput[] = []
+    if (operationalCosts.transport && operationalCosts.transport > 0) {
+      costList.push({
+        costType: "transport",
+        description: operationalCosts.notes?.trim() || "Deslocamento / Combustível",
+        amount: Number(operationalCosts.transport),
+      })
+    }
+    if (operationalCosts.lodging && operationalCosts.lodging > 0) {
+      costList.push({
+        costType: "lodging",
+        description: null,
+        amount: Number(operationalCosts.lodging),
+      })
+    }
+    if (operationalCosts.food && operationalCosts.food > 0) {
+      costList.push({
+        costType: "food",
+        description: null,
+        amount: Number(operationalCosts.food),
+      })
+    }
+    if (operationalCosts.extraSetup && operationalCosts.extraSetup > 0) {
+      costList.push({
+        costType: "extra_setup",
+        description: null,
+        amount: Number(operationalCosts.extraSetup),
+      })
+    }
+    return costList
+  }
+
+  const saveMeasurement = async (shouldSubmit: boolean) => {
     if (isApproved) {
-      setNotification({
-        message: "Medições aprovadas não podem ser alteradas.",
-        type: "error",
+      toast({
+        variant: "destructive",
+        title: "Alteração bloqueada",
+        description: "Medições aprovadas ou quitadas não podem ser alteradas.",
       })
       return
     }
 
-    if (!title.trim()) {
-      setErrors({
-        title: "Informe ao menos um título para salvar como rascunho.",
-      })
-      return
-    }
-
-    setIsSubmitting(true)
-
-    const isMember = user?.role === "MEMBER"
-
-    if (existingMeasurement) {
-      updateMeasurement(existingMeasurement.id, buildPayload("draft"))
-      setNotification({
-        message: isMember
-          ? `Rascunho da medição "${title.trim()}" salvo com sucesso! Visível apenas para você na obra.`
-          : `Rascunho da medição "${title.trim()}" atualizado com sucesso!`,
-        type: "success",
-      })
+    if (shouldSubmit) {
+      if (!validateForSubmit()) return
     } else {
-      addMeasurement(buildPayload("draft"))
-      setNotification({
-        message: isMember
-          ? `Medição salva como Rascunho! Visível apenas para você, pronta para continuar depois.`
-          : `Medição salva como Rascunho! Você pode continuar editando depois.`,
-        type: "success",
-      })
-    }
-
-    setIsSubmitting(false)
-    navigate(projectId ? `/projetos/${projectId}` : "/medicoes")
-  }
-
-  // 2. Finalizar e Enviar para Conferência / Cliente (status: "pending")
-  const handleFinalizeAndShare = async () => {
-    if (isApproved) {
-      setNotification({
-        message: "Medições aprovadas não podem ser alteradas.",
-        type: "error",
-      })
-      return
-    }
-
-    if (!validate()) return
-
-    setIsSubmitting(true)
-
-    const isMember = user?.role === "MEMBER"
-
-    if (existingMeasurement) {
-      updateMeasurement(existingMeasurement.id, buildPayload("pending"))
-      setNotification({
-        message: isMember
-          ? `Medição "${title.trim()}" finalizada e enviada para o projeto! Agora disponível para conferência do gestor.`
-          : `Medição "${title.trim()}" finalizada com sucesso! Disponível no projeto e pronta para envio.`,
-        type: "success",
-      })
-      setIsSubmitting(false)
-
-      if (requiresProjectSelection) {
-        navigate(projectId ? `/projetos/${projectId}` : "/medicoes")
-      } else {
-        openShareModal({
-          ...existingMeasurement,
-          ...buildPayload("pending"),
+      if (!title.trim()) {
+        setErrors({
+          title: "Informe ao menos um título para salvar como rascunho.",
         })
-        navigate(projectId ? `/projetos/${projectId}` : "/medicoes")
+        return
       }
-    } else {
-      const newMeasurement = addMeasurement(buildPayload("pending"))
-      setNotification({
-        message: isMember
-          ? `Medição "${title.trim()}" finalizada e enviada para o projeto! Agora disponível para conferência do gestor.`
-          : `Medição "${title.trim()}" finalizada com sucesso! Disponível no projeto e pronta para envio.`,
-        type: "success",
-      })
-      setIsSubmitting(false)
-
-      if (requiresProjectSelection) {
-        navigate(projectId ? `/projetos/${projectId}` : "/medicoes")
-      } else {
-        openShareModal(newMeasurement)
-        navigate(projectId ? `/projetos/${projectId}` : "/medicoes")
+      if (requiresProjectSelection && !projectId) {
+        setErrors({
+          project: "Selecione o projeto vinculado para salvar o rascunho.",
+        })
+        return
       }
     }
+
+    setIsSubmitting(true)
+    const apiItems = buildApiItems()
+    const apiCosts = buildApiCosts()
+
+    try {
+      let measurementId = existingDetail?.id || ""
+
+      if (existingDetail) {
+        // 1. Sincroniza despesas operacionais existentes vs atuais
+        for (const oldCost of existingDetail.costs) {
+          await deleteCostMutation.mutateAsync({
+            measurementId: existingDetail.id,
+            costId: oldCost.id,
+          })
+        }
+        for (const cost of apiCosts) {
+          await addCostMutation.mutateAsync({
+            measurementId: existingDetail.id,
+            data: cost,
+          })
+        }
+
+        // 2. Atualiza dados principais e itens (preservando IDs existentes)
+        const updated = await updateMeasurementMutation.mutateAsync({
+          id: existingDetail.id,
+          data: {
+            projectId: projectId || null,
+            clientId: selectedProject?.clientId || clientId || null,
+            leaderMembershipId: leaderMembershipId || null,
+            title: title.trim(),
+            referenceDate: date,
+            location: location.trim() || null,
+            notes: operationalCosts.notes?.trim() || notes.trim() || null,
+            isTeamContext: requiresProjectSelection ? true : isTeamContext,
+            items: apiItems,
+          },
+        })
+        measurementId = updated.id
+
+        // 3. Sincroniza evidências novas/removidas por item
+        for (let idx = 0; idx < items.length; idx++) {
+          const formItem = items[idx]
+          const serverItem =
+            updated.items.find((si) => si.id === formItem.id) ||
+            updated.items[idx]
+          if (!serverItem) continue
+
+          const prevPhoto = serverItem.evidences[0]?.fileUrl
+          if (!formItem.evidencePhotoUrl && serverItem.evidences.length > 0) {
+            for (const ev of serverItem.evidences) {
+              await deleteEvidenceMutation.mutateAsync({
+                measurementId: updated.id,
+                measurementItemId: serverItem.id,
+                evidenceId: ev.id,
+              })
+            }
+          } else if (
+            formItem.evidencePhotoUrl &&
+            formItem.evidencePhotoUrl !== prevPhoto
+          ) {
+            for (const ev of serverItem.evidences) {
+              await deleteEvidenceMutation.mutateAsync({
+                measurementId: updated.id,
+                measurementItemId: serverItem.id,
+                evidenceId: ev.id,
+              })
+            }
+            await addEvidenceMutation.mutateAsync({
+              measurementId: updated.id,
+              measurementItemId: serverItem.id,
+              data: {
+                fileUrl: formItem.evidencePhotoUrl,
+                storageKey: `inline/${Date.now()}-${idx}`,
+                fileName: `evidencia-${idx + 1}.jpg`,
+                contentType: detectDataUrlMimeType(formItem.evidencePhotoUrl),
+              },
+            })
+          }
+        }
+      } else {
+        // 1. Cria medição (rascunho inicial para anexar evidências antes do submit)
+        const created = await createMeasurementMutation.mutateAsync({
+          projectId: projectId || null,
+          clientId: selectedProject?.clientId || clientId || null,
+          leaderMembershipId: leaderMembershipId || null,
+          title: title.trim(),
+          referenceDate: date,
+          location: location.trim() || null,
+          notes: operationalCosts.notes?.trim() || notes.trim() || null,
+          isTeamContext: requiresProjectSelection ? true : isTeamContext,
+          items: apiItems,
+          costs: apiCosts.length > 0 ? apiCosts : null,
+          submitImmediately: false,
+        })
+        measurementId = created.id
+
+        // 2. Anexa evidências nos itens recém-criados
+        for (let idx = 0; idx < items.length; idx++) {
+          const formItem = items[idx]
+          const createdItem = created.items[idx]
+          if (formItem.evidencePhotoUrl && createdItem) {
+            await addEvidenceMutation.mutateAsync({
+              measurementId: created.id,
+              measurementItemId: createdItem.id,
+              data: {
+                fileUrl: formItem.evidencePhotoUrl,
+                storageKey: `inline/${Date.now()}-${idx}`,
+                fileName: `evidencia-${idx + 1}.jpg`,
+                contentType: detectDataUrlMimeType(formItem.evidencePhotoUrl),
+              },
+            })
+          }
+        }
+      }
+
+      if (shouldSubmit && measurementId) {
+        await submitMeasurementMutation.mutateAsync({
+          measurementId,
+          data: {},
+        })
+      }
+
+      toast({
+        title: shouldSubmit
+          ? "Medição enviada para conferência!"
+          : existingDetail
+            ? "Rascunho atualizado!"
+            : "Rascunho salvo!",
+        description: `"${title.trim()}" foi gravado no servidor.`,
+      })
+
+      navigate(projectId ? `/projetos/${projectId}/medicoes` : "/medicoes")
+    } catch (error) {
+      toast({
+        variant: "destructive",
+        title: shouldSubmit
+          ? "Erro ao enviar medição"
+          : "Erro ao salvar medição",
+        description: getApiErrorMessage(error),
+      })
+    } finally {
+      setIsSubmitting(false)
+    }
   }
+
+  const canSaveDraft = useMemo(() => {
+    if (isApproved) return false
+    if (!title.trim() || !date) return false
+    if (requiresProjectSelection && !projectId) return false
+    if (!requiresProjectSelection && !isTeamContext && !clientId) return false
+    if (items.length === 0) return false
+    if (items.some((i) => !i.serviceName?.trim() || Number(i.quantity) <= 0)) {
+      return false
+    }
+    return true
+  }, [
+    isApproved,
+    title,
+    date,
+    requiresProjectSelection,
+    projectId,
+    isTeamContext,
+    clientId,
+    items,
+  ])
+
+  const canFinalize = useMemo(() => {
+    if (!canSaveDraft) return false
+    const requireEvidence =
+      currentTenant?.settings?.requireMeasurementEvidence ?? false
+    if (items.some((i) => i.isExceeded && !i.evidencePhotoUrl)) {
+      return false
+    }
+    if (
+      items.some(
+        (i) =>
+          i.isOutOfScope &&
+          (!i.justificationNotes?.trim() || !i.evidencePhotoUrl)
+      )
+    ) {
+      return false
+    }
+    if (requireEvidence && items.some((i) => !i.evidencePhotoUrl)) {
+      return false
+    }
+    return true
+  }, [canSaveDraft, items, currentTenant?.settings?.requireMeasurementEvidence])
 
   return {
     isEditing,
     isApproved,
+    canSaveDraft,
+    canFinalize,
+    isLoadingInitial:
+      (Boolean(editId) && isLoadingDetail && !initialized) ||
+      isLoadingProjects ||
+      isLoadingCatalog,
     existingMeasurement,
+    availableServices,
+    units,
+    tenantMembers,
+    canSelectLeader,
+    leaderMembershipId,
+    setLeaderMembershipId,
     title,
     setTitle,
     date,
@@ -717,7 +1006,7 @@ export function useMeasurementForm(initialData?: Partial<Measurement>) {
     updateItemAuditField,
     removeItem,
     updateOperationalCost,
-    handleSaveDraft,
-    handleFinalizeAndShare,
+    handleSaveDraft: () => saveMeasurement(false),
+    handleFinalizeAndShare: () => saveMeasurement(true),
   }
 }

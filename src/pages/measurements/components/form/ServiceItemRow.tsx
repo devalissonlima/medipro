@@ -1,22 +1,24 @@
-import { Trash2, Wrench, MapPin } from "lucide-react"
+import { MapPin, Trash2, Wrench } from "lucide-react"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Select } from "@/components/ui/select"
-import { Button } from "@/components/ui/button"
-import { Badge } from "@/components/ui/badge"
-import { ElasticGuardAlert } from "./ElasticGuardAlert"
+import { useMeasurementUnits } from "@/hooks/api/useCatalog"
+import type { MeasurementUnitResponse } from "@/types/api"
 import type { MeasurementServiceItem } from "@/types/measurement"
 import type { ProjectScopeItem } from "@/types/project"
 import {
   CATALOG_ITEM_TYPE_BADGES,
-  MEASUREMENT_UNIT_OPTIONS,
   normalizeMeasurementUnit,
   type CatalogItemType,
 } from "@/types/service"
 import { formatCurrency } from "@/utils/calculations"
+import { ElasticGuardAlert } from "./ElasticGuardAlert"
 
 interface ServiceItemRowProps {
   index: number
   item: MeasurementServiceItem
+  units?: MeasurementUnitResponse[]
   scopeItem?: ProjectScopeItem
   otherExecutedInProject?: number
   onUpdate: (
@@ -25,6 +27,7 @@ interface ServiceItemRowProps {
       | "serviceName"
       | "materialName"
       | "unit"
+      | "unitId"
       | "itemType"
       | "quantity"
       | "unitPrice",
@@ -42,6 +45,7 @@ interface ServiceItemRowProps {
 export function ServiceItemRow({
   index,
   item,
+  units: propUnits,
   scopeItem,
   otherExecutedInProject = 0,
   onUpdate,
@@ -49,17 +53,24 @@ export function ServiceItemRow({
   onRemove,
   isReadOnly = false,
 }: ServiceItemRowProps) {
+  const { data: queryUnits = [] } = useMeasurementUnits(!propUnits)
+  const units = propUnits ?? queryUnits
+
   const itemType: CatalogItemType = item.itemType || "labor"
   const badgeInfo = CATALOG_ITEM_TYPE_BADGES[itemType]
   const normalizedUnit = normalizeMeasurementUnit(item.unit)
-  const hasCustomUnit = !MEASUREMENT_UNIT_OPTIONS.some(
-    (o) => o.value === normalizedUnit
-  )
   const isLockedToScope = Boolean(scopeItem)
+
+  const matchedUnit = units.find(
+    (u) =>
+      (item.unitId && u.id === item.unitId) ||
+      u.code === item.unit ||
+      u.symbol === item.unit ||
+      normalizeMeasurementUnit(u.code) === normalizedUnit
+  )
 
   return (
     <div className="rounded-xl border border-slate-200/90 bg-white p-4 sm:p-5 shadow-xs space-y-4 relative group hover:border-slate-300 transition-colors">
-      {/* Cabeçalho do Item */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
         <div className="flex flex-wrap items-center gap-2 min-w-0">
           <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-900 text-[11px] font-bold text-white">
@@ -116,7 +127,6 @@ export function ServiceItemRow({
         )}
       </div>
 
-      {/* ZONA 1: O que foi executado e onde/qual material */}
       <div className="grid grid-cols-1 sm:grid-cols-12 gap-4">
         <div className="sm:col-span-7 space-y-1.5">
           <label className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
@@ -131,8 +141,8 @@ export function ServiceItemRow({
               itemType === "material"
                 ? "Ex: Argamassa AC3 Branca, Selante PU..."
                 : itemType === "subcontract"
-                ? "Ex: Diária de Ajudante, Frete / Içamento..."
-                : "Ex: Assentamento de Mármore, Corte 45°..."
+                  ? "Ex: Diária de Ajudante, Frete / Içamento..."
+                  : "Ex: Assentamento de Mármore, Corte 45°..."
             }
             value={item.serviceName}
             disabled={isReadOnly || isLockedToScope}
@@ -156,7 +166,6 @@ export function ServiceItemRow({
         </div>
       </div>
 
-      {/* ZONA 2: Cálculo de Quantidade e Preço */}
       <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3.5 sm:p-4">
         <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-end">
           <div className="sm:col-span-3 space-y-1.5">
@@ -164,17 +173,25 @@ export function ServiceItemRow({
               Unidade de Medida
             </label>
             <Select
-              value={normalizedUnit}
+              value={matchedUnit?.id || normalizedUnit}
               disabled={isReadOnly || isLockedToScope}
-              onChange={(e) => onUpdate(item.id, "unit", e.target.value)}
+              onChange={(e) => {
+                const selected = units.find((u) => u.id === e.target.value)
+                if (selected) {
+                  onUpdate(item.id, "unitId", selected.id)
+                  onUpdate(item.id, "unit", selected.symbol || selected.code)
+                } else {
+                  onUpdate(item.id, "unit", e.target.value)
+                }
+              }}
               className="h-10 text-xs bg-white"
             >
-              {MEASUREMENT_UNIT_OPTIONS.map((opt) => (
-                <option key={opt.key} value={opt.value}>
-                  {opt.label}
+              {units.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.symbol || u.code} ({u.name})
                 </option>
               ))}
-              {hasCustomUnit && (
+              {!matchedUnit && (
                 <option value={normalizedUnit}>{normalizedUnit}</option>
               )}
             </Select>
@@ -234,7 +251,6 @@ export function ServiceItemRow({
         </div>
       </div>
 
-      {/* Trava Elástica & Auditoria de Excedente */}
       {scopeItem && (
         <ElasticGuardAlert
           item={item}

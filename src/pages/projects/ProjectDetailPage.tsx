@@ -1,249 +1,325 @@
-import React from "react"
-import { useParams, useNavigate, useLocation } from "react-router-dom"
+import { useEffect, useState } from "react"
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom"
 import {
   ArrowLeft,
   Building2,
-  LayoutDashboard,
-  File,
-  ReceiptText,
-  Users,
-  Plus,
-  MapPin,
   Calendar,
+  ExternalLink,
+  File,
+  Folder,
+  LayoutDashboard,
+  MapPin,
+  Plus,
+  ReceiptText,
+  Trash2,
+  Users,
 } from "lucide-react"
 import { PageContainer } from "@/components/shared/PageContainer"
-import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent } from "@/components/ui/card"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import { Select } from "@/components/ui/select"
-import { RequestReworkModal } from "@/pages/dashboard/components/RequestReworkModal"
+import { Skeleton } from "@/components/ui/skeleton"
+import { useSmartBack } from "@/hooks/useSmartBack"
 import { PROJECT_STATUS_CONFIG, type ProjectStatus } from "@/types/project"
-import { getProjectUrl } from "@/utils/projectRoutes"
-import { useAuthStore } from "@/stores/authStore"
-import { useRecentAccessStore } from "@/stores/recentAccessStore"
-import { useBudgetsStore } from "@/stores/budgetsStore"
-import { useProjectDetail } from "./hooks/useProjectDetail"
+import { getFolderUrl, getProjectUrl } from "@/utils/projectRoutes"
+import { ProjectBudgetsTab } from "./components/ProjectBudgetsTab"
 import { ProjectDashboardTab } from "./components/ProjectDashboardTab"
 import { ProjectMeasurementsTab } from "./components/ProjectMeasurementsTab"
-import { ProjectBudgetsTab } from "./components/ProjectBudgetsTab"
 import { ProjectTeamTab } from "./components/ProjectTeamTab"
-import { AddProjectMemberModal } from "./components/AddProjectMemberModal"
+import { useProjectDetail } from "./hooks/useProjectDetail"
 
-export const ProjectDetailPage: React.FC = () => {
-  const { id, folderId } = useParams<{ id: string; folderId?: string }>()
-  const navigate = useNavigate()
+export type ProjectDetailTab = "dashboard" | "measurements" | "budgets" | "team"
+
+interface ProjectDetailPageProps {
+  currentTab?: ProjectDetailTab
+}
+
+export function ProjectDetailPage({
+  currentTab: propTab,
+}: ProjectDetailPageProps) {
+  const { id, folderId } = useParams<{ id?: string; folderId?: string }>()
   const location = useLocation()
-  const user = useAuthStore((state) => state.user)
-  const trackProjectView = useRecentAccessStore((state) => state.trackProjectView)
+  const navigate = useNavigate()
+  const goBack = useSmartBack("/projetos")
+
+  const pathname = location.pathname.replace(/\/+$/, "")
+  const currentTab: ProjectDetailTab =
+    propTab ??
+    (pathname.endsWith("/medicoes")
+      ? "measurements"
+      : pathname.endsWith("/orcamentos")
+        ? "budgets"
+        : pathname.endsWith("/equipe")
+          ? "team"
+          : "dashboard")
 
   const {
     project,
-    resolvedClientName,
-    projectMeasurements,
-    metrics,
+    scopeItems,
     projectMembers,
     activeMembersCount,
-    canViewTeamTab,
-    canApproveMeasurements,
-    canManageMembers,
+    projectMeasurements,
+    projectBudgets,
+    isLoading,
+    isLoadingProject,
+    isMutatingStatus,
+    isDeletingProject,
+    isMutatingMember,
+    isMutatingScope,
+    isReviewingMeasurement,
+    isTransitioningBudget,
     isMember,
-    reworkMeasurementId,
-    isAddMemberModalOpen,
-    approveMeasurement,
-    rejectMeasurement,
-    reworkMeasurement,
-    finalizeMeasurement,
-    deleteMeasurement,
-    closeReworkModal,
-    confirmRework,
-    openAddMemberModal,
-    closeAddMemberModal,
-    handleAddMember,
+    canViewBudgetsTab,
+    canViewTeamTab,
+    canManageProject,
+    canManageTeam,
+    canApprove,
+    canCreateMeasurement,
+    transitionStatus,
+    deleteProject,
+    addMember,
     toggleMemberStatus,
-    removeProjectMember,
-    updateProjectStatus,
-  } = useProjectDetail(id || "")
+    removeMember,
+    addScopeItem,
+    deleteScopeItem,
+    finalizeMeasurement,
+    reviewMeasurement,
+    deleteMeasurement,
+    transitionBudgetStatus,
+    fetchMeasurementForPdf,
+  } = useProjectDetail(id)
 
-  // Detecção da aba ativa pela URL
-  const isTeamRoute = location.pathname.endsWith("/equipe")
-  const isMeasurementsRoute = location.pathname.endsWith("/medicoes")
-  const isBudgetsRoute = location.pathname.endsWith("/orcamentos")
-  const currentTab: "dashboard" | "measurements" | "budgets" | "team" = isTeamRoute
-    ? "team"
-    : isBudgetsRoute
-    ? "budgets"
-    : isMeasurementsRoute
-    ? "measurements"
-    : "dashboard"
+  const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false)
 
-  const canViewBudgetsTab = !isMember
-  const budgets = useBudgetsStore((state) => state.budgets)
-  const projectBudgetsCount = React.useMemo(
-    () => budgets.filter((b) => b.projectId === id).length,
-    [budgets, id]
-  )
+  useEffect(() => {
+    if (isLoadingProject || !project) return
 
-  // Restringir criação de medição na obra exclusivamente a SOLO e MEMBER
-  const canCreateMeasurement = user?.role === "SOLO" || user?.role === "MEMBER"
+    const routeTab =
+      currentTab === "measurements"
+        ? "medicoes"
+        : currentTab === "budgets"
+          ? "orcamentos"
+          : currentTab === "team"
+            ? "equipe"
+            : "dashboard"
 
-  React.useEffect(() => {
-    if (project && user?.id) {
-      trackProjectView(project.id, user.id)
+    if (project.folderId && folderId !== project.folderId) {
+      navigate(getProjectUrl(project, routeTab), { replace: true })
+    } else if (!project.folderId && folderId) {
+      navigate(getProjectUrl(project, routeTab), { replace: true })
     }
-  }, [project?.id, user?.id, trackProjectView])
+  }, [isLoadingProject, project, folderId, currentTab, navigate])
 
-  React.useEffect(() => {
-    if (
-      ((isTeamRoute && !canViewTeamTab) ||
-        (isBudgetsRoute && !canViewBudgetsTab)) &&
-      project
-    ) {
+  useEffect(() => {
+    if (isLoadingProject || !project) return
+    if (currentTab === "budgets" && !canViewBudgetsTab) {
+      navigate(getProjectUrl(project, "dashboard"), { replace: true })
+    } else if (currentTab === "team" && !canViewTeamTab) {
       navigate(getProjectUrl(project, "dashboard"), { replace: true })
     }
   }, [
-    isTeamRoute,
-    canViewTeamTab,
-    isBudgetsRoute,
-    canViewBudgetsTab,
+    isLoadingProject,
     project,
+    currentTab,
+    canViewBudgetsTab,
+    canViewTeamTab,
     navigate,
   ])
 
-  // Mantém a rota canônica projetos > [idpasta] > [idprojeto] > [tab] quando o projeto pertence a uma pasta
-  React.useEffect(() => {
-    if (!project) return
-    const tabSlug =
-      currentTab === "team"
-        ? "equipe"
-        : currentTab === "budgets"
-        ? "orcamentos"
-        : currentTab === "measurements"
-        ? "medicoes"
-        : "dashboard"
-    if (project.folderId && folderId !== project.folderId) {
-      navigate(getProjectUrl(project, tabSlug), { replace: true })
+  const handleConfirmDeleteProject = async () => {
+    const deleted = await deleteProject()
+    if (deleted) {
+      setIsDeleteConfirmOpen(false)
+      navigate("/projetos", { replace: true })
     }
-  }, [project, folderId, currentTab, navigate])
+  }
 
-  if (!project) {
+  if (isLoadingProject || isLoading) {
     return (
-      <PageContainer className="py-16 text-center space-y-4">
-        <h2 className="text-xl font-bold text-slate-900">
-          Projeto não encontrado
-        </h2>
-        <p className="text-sm text-slate-500">
-          O projeto solicitado não existe ou você não possui permissão para acessá-lo.
-        </p>
-        <Button onClick={() => navigate("/projetos")} variant="outline">
-          Voltar para Projetos
-        </Button>
+      <PageContainer className="space-y-6 pb-20">
+        <Skeleton className="h-44 w-full rounded-2xl" />
+        <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+          <Skeleton className="h-24 rounded-xl" />
+          <Skeleton className="h-24 rounded-xl" />
+          <Skeleton className="h-24 rounded-xl" />
+          <Skeleton className="h-24 rounded-xl" />
+        </div>
+        <Skeleton className="h-64 w-full rounded-2xl" />
       </PageContainer>
     )
   }
 
-  const statusInfo = PROJECT_STATUS_CONFIG[project.status]
-  const backTargetUrl = project.folderId
-    ? `/projetos/${project.folderId}`
+  if (!project) {
+    return (
+      <PageContainer className="py-12">
+        <Card className="mx-auto max-w-md border-slate-200 bg-white text-center">
+          <CardContent className="p-8 space-y-4">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-500">
+              <Building2 className="h-6 w-6" />
+            </div>
+            <div className="space-y-1">
+              <h2 className="text-lg font-bold text-slate-900">
+                Projeto não encontrado
+              </h2>
+              <p className="text-xs text-slate-500">
+                Este projeto pode ter sido excluído ou você não possui permissão
+                de acesso.
+              </p>
+            </div>
+            <Button onClick={() => goBack("/projetos")} className="w-full">
+              Voltar para Projetos
+            </Button>
+          </CardContent>
+        </Card>
+      </PageContainer>
+    )
+  }
+
+  const statusConfig =
+    PROJECT_STATUS_CONFIG[project.status] || PROJECT_STATUS_CONFIG.planning
+  const backTarget = project.folderId
+    ? getFolderUrl(project.folderId)
     : "/projetos"
 
   return (
     <PageContainer className="space-y-6 pb-20">
-      {/* Cabeçalho do Projeto */}
-      <div className="rounded-xl border border-slate-200/90 bg-white p-5 shadow-2xs space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
-          <div className="flex items-start gap-3">
-            <Button
-              variant="outline"
-              size="icon"
-              onClick={() => navigate(backTargetUrl)}
-              className="h-9 w-9 shrink-0 border-slate-300 text-slate-600 hover:text-slate-900 mt-0.5"
-              title={
-                project.folderId
-                  ? "Voltar para a pasta do projeto"
-                  : "Voltar para Projetos"
-              }
-            >
-              <ArrowLeft className="h-4 w-4" />
-            </Button>
+      {/* Cabeçalho do Projeto + Navegação */}
+      <div className="rounded-2xl border border-slate-200/90 bg-white p-4 sm:p-6 shadow-2xs space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => navigate(backTarget)}
+            className="h-8 -ml-2 text-xs font-semibold text-slate-600 hover:text-slate-900 gap-1.5"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            <span>
+              {project.folderName
+                ? `Pasta: ${project.folderName}`
+                : "Todos os Projetos"}
+            </span>
+          </Button>
 
-            <div className="space-y-1">
-              <div className="flex flex-wrap items-center gap-2.5">
-                <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
-                  {project.title}
-                </h1>
-                <Badge
-                  variant="outline"
-                  className={`text-xs font-semibold ${statusInfo.badgeClass}`}
-                >
-                  {statusInfo.label}
-                </Badge>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-slate-500 pt-0.5">
-                <div className="flex items-center gap-1.5">
-                  <Building2 className="h-4 w-4 text-amber-600 shrink-0" />
-                  <span>
-                    Cliente: <strong className="text-slate-700">{resolvedClientName}</strong>
-                  </span>
+          <div className="flex flex-wrap items-center gap-2">
+            {canManageProject && (
+              <>
+                <div className="w-44">
+                  <Select
+                    value={project.status}
+                    disabled={isMutatingStatus}
+                    onChange={(e) =>
+                      transitionStatus(e.target.value as ProjectStatus)
+                    }
+                    className="h-8 text-xs font-semibold bg-slate-50"
+                    aria-label="Alterar status do projeto"
+                  >
+                    <option value="planning">Planejamento</option>
+                    <option value="active">Em Andamento</option>
+                    <option value="paused">Pausado</option>
+                    <option value="completed">Concluído</option>
+                    <option value="cancelled">Cancelado</option>
+                  </Select>
                 </div>
 
-                {project.address && (
-                  <div className="flex items-center gap-1.5 text-xs text-slate-500">
-                    <MapPin className="h-3.5 w-3.5 text-slate-400 shrink-0" />
-                    <span>{project.address}</span>
-                  </div>
-                )}
-
-                {(project.startDate || project.endDate) && (
-                  <div className="flex items-center gap-1.5 text-xs text-slate-500">
-                    <Calendar className="h-3.5 w-3.5 text-slate-400 shrink-0" />
-                    <span>
-                      {project.startDate ? `Início: ${project.startDate}` : ""}
-                      {project.startDate && project.endDate ? " • " : ""}
-                      {project.endDate ? `Previsão: ${project.endDate}` : ""}
-                    </span>
-                  </div>
-                )}
-              </div>
-
-              {project.description && (
-                <p className="text-xs text-slate-600 max-w-2xl pt-1 leading-relaxed">
-                  {project.description}
-                </p>
-              )}
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
-            {canManageMembers && (
-              <Select
-                value={project.status}
-                onChange={(e) =>
-                  updateProjectStatus(project.id, e.target.value as ProjectStatus)
-                }
-                className="h-9 text-xs bg-slate-50 w-40"
-              >
-                <option value="active">Em andamento</option>
-                <option value="paused">Pausado</option>
-                <option value="completed">Concluído</option>
-              </Select>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  disabled={isDeletingProject}
+                  onClick={() => setIsDeleteConfirmOpen(true)}
+                  className="h-8 w-8 text-slate-400 hover:text-rose-600 hover:bg-rose-50 border-slate-300"
+                  aria-label="Excluir projeto"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </Button>
+              </>
             )}
 
             {canCreateMeasurement && (
               <Button
+                type="button"
                 size="sm"
                 onClick={() => navigate(`/medicoes/nova?projectId=${project.id}`)}
-                className="h-9 gap-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold shadow-2xs"
+                className="h-8 gap-1.5 bg-slate-900 text-xs font-semibold text-white hover:bg-slate-800 shadow-xs"
               >
                 <Plus className="h-3.5 w-3.5 text-amber-400" />
-                <span>Nova Medição na Obra</span>
+                <span>Nova Medição</span>
               </Button>
             )}
           </div>
         </div>
 
-        {/* Submenu com 3 Abas: Dashboard, Medições e Equipe */}
-        <div className="flex items-center gap-1.5 sm:gap-2 border-t border-slate-100 pt-3 overflow-x-auto">
-          {/* Aba 1: Dashboard */}
+        {/* Título e Metadados */}
+        <div className="space-y-2.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center rounded-md bg-slate-100 px-2 py-0.5 text-xs font-mono font-bold text-slate-800 border border-slate-200">
+              {project.code}
+            </span>
+            <Badge
+              variant="outline"
+              className={`text-[11px] font-bold border ${statusConfig.badgeClass}`}
+            >
+              {statusConfig.label}
+            </Badge>
+            {project.folderName && (
+              <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 border border-amber-200">
+                <Folder className="h-3 w-3" />
+                {project.folderName}
+              </span>
+            )}
+            {project.originBudgetId && !isMember && (
+              <Link
+                to={`/orcamentos/${project.originBudgetId}`}
+                className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition-colors"
+              >
+                <span>
+                  Origem:{" "}
+                  {project.originBudgetCode || project.originBudgetTitle || "Orçamento"}
+                </span>
+                <ExternalLink className="h-3 w-3" />
+              </Link>
+            )}
+          </div>
+
+          <h1 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900">
+            {project.title}
+          </h1>
+
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-slate-600">
+            <span className="flex items-center gap-1.5 font-medium text-slate-800">
+              <Building2 className="h-3.5 w-3.5 text-slate-400" />
+              {project.clientName}
+            </span>
+            {project.address && (
+              <span className="flex items-center gap-1.5">
+                <MapPin className="h-3.5 w-3.5 text-slate-400" />
+                {project.address}
+              </span>
+            )}
+            {project.expectedEndDate && (
+              <span className="flex items-center gap-1.5">
+                <Calendar className="h-3.5 w-3.5 text-slate-400" />
+                Entrega prevista:{" "}
+                {new Date(
+                  `${project.expectedEndDate.slice(0, 10)}T00:00:00`
+                ).toLocaleDateString("pt-BR")}
+              </span>
+            )}
+          </div>
+        </div>
+
+        {/* Abas de Navegação Interna */}
+        <div className="flex items-center gap-1.5 overflow-x-auto pt-3 border-t border-slate-100">
           <Button
             type="button"
             variant="unstyled"
@@ -259,7 +335,6 @@ export const ProjectDetailPage: React.FC = () => {
             <span>Dashboard</span>
           </Button>
 
-          {/* Aba 2: Medições */}
           <Button
             type="button"
             variant="unstyled"
@@ -278,7 +353,6 @@ export const ProjectDetailPage: React.FC = () => {
             </span>
           </Button>
 
-          {/* Aba 3: Orçamentos (oculta para MEMBER) */}
           {canViewBudgetsTab && (
             <Button
               type="button"
@@ -294,12 +368,11 @@ export const ProjectDetailPage: React.FC = () => {
               <ReceiptText className="h-4 w-4" />
               <span>Orçamentos</span>
               <span className="rounded-full bg-white/90 px-1.5 py-0.2 text-[10px] font-bold text-slate-700 border border-slate-200">
-                {projectBudgetsCount}
+                {projectBudgets.length}
               </span>
             </Button>
           )}
 
-          {/* Aba 4: Equipe (oculta para membros e solo sem permissão) */}
           {canViewTeamTab && (
             <Button
               type="button"
@@ -313,80 +386,117 @@ export const ProjectDetailPage: React.FC = () => {
               }`}
             >
               <Users className="h-4 w-4" />
-              <span>Equipe da Obra</span>
+              <span>Equipe</span>
               <span className="rounded-full bg-white/90 px-1.5 py-0.2 text-[10px] font-bold text-slate-700 border border-slate-200">
-                {activeMembersCount}/{project.maxMembers}
+                {activeMembersCount}
               </span>
             </Button>
           )}
         </div>
       </div>
 
-      {/* Conteúdo das 3 Tabs */}
+      {/* Conteúdo da Aba Selecionada */}
       {currentTab === "dashboard" && (
         <ProjectDashboardTab
           project={project}
+          scopeItems={scopeItems}
           measurements={projectMeasurements}
-          metrics={metrics}
-          scopeItems={project.scopeItems}
-          isMember={isMember}
-          canViewTeam={canViewTeamTab}
           activeMembersCount={activeMembersCount}
-          canCreateMeasurement={canCreateMeasurement}
+          canViewTeam={canViewTeamTab}
+          canManageScope={canManageProject}
+          isMutatingScope={isMutatingScope}
+          isMember={isMember}
+          onAddScopeItem={addScopeItem}
+          onDeleteScopeItem={deleteScopeItem}
           onNavigateToMeasurements={() =>
             navigate(getProjectUrl(project, "medicoes"))
           }
-          onNavigateToTeam={() => navigate(getProjectUrl(project, "equipe"))}
+          onNavigateToTeam={
+            canViewTeamTab
+              ? () => navigate(getProjectUrl(project, "equipe"))
+              : undefined
+          }
         />
       )}
 
       {currentTab === "measurements" && (
         <ProjectMeasurementsTab
-          measurements={projectMeasurements}
-          canApprove={canApproveMeasurements}
-          isMember={isMember}
-          canCreateMeasurement={canCreateMeasurement}
           projectId={project.id}
-          onApprove={approveMeasurement}
-          onRequestRework={reworkMeasurement}
-          onReject={rejectMeasurement}
-          onDelete={deleteMeasurement}
+          measurements={projectMeasurements}
+          canApprove={canApprove}
+          canCreateMeasurement={canCreateMeasurement}
+          isMember={isMember}
+          isReviewing={isReviewingMeasurement}
           onFinalize={finalizeMeasurement}
+          onDelete={deleteMeasurement}
+          onReviewMeasurement={reviewMeasurement}
+          onFetchForPdf={fetchMeasurementForPdf}
         />
       )}
 
       {currentTab === "budgets" && canViewBudgetsTab && (
-        <ProjectBudgetsTab project={project} />
+        <ProjectBudgetsTab
+          project={project}
+          budgets={projectBudgets}
+          canApproveOrFinalize={canManageProject}
+          isTransitioning={isTransitioningBudget}
+          onTransitionStatus={transitionBudgetStatus}
+        />
       )}
 
       {currentTab === "team" && canViewTeamTab && (
         <ProjectTeamTab
           members={projectMembers}
-          activeCount={activeMembersCount}
           maxMembers={project.maxMembers}
-          canManage={canManageMembers}
-          onOpenAddModal={openAddMemberModal}
+          canManageTeam={canManageTeam}
+          isMutating={isMutatingMember}
+          onAddMember={addMember}
           onToggleStatus={toggleMemberStatus}
-          onRemoveMember={removeProjectMember}
+          onRemoveMember={removeMember}
         />
       )}
 
-      {/* Modal de Solicitação de Revisão / Ajuste */}
-      <RequestReworkModal
-        isOpen={!!reworkMeasurementId}
-        onClose={closeReworkModal}
-        onConfirm={confirmRework}
-      />
-
-      {/* Modal de Adicionar Membro na Obra */}
-      <AddProjectMemberModal
-        isOpen={isAddMemberModalOpen}
-        existingUserIds={projectMembers.map((m) => m.userId)}
-        onClose={closeAddMemberModal}
-        onAdd={handleAddMember}
-      />
+      {/* Dialog: Confirmar Exclusão do Projeto */}
+      <Dialog
+        open={isDeleteConfirmOpen}
+        onOpenChange={(open) => !open && setIsDeleteConfirmOpen(false)}
+      >
+        <DialogContent
+          onClose={() => setIsDeleteConfirmOpen(false)}
+          className="max-w-md bg-white"
+        >
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold text-rose-700">
+              Excluir Projeto / Obra
+            </DialogTitle>
+            <DialogDescription>
+              Tem certeza que deseja excluir{" "}
+              <strong>{project.title}</strong> ({project.code})? Esta ação só é
+              permitida caso não haja medições bloqueadas vinculadas.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2 pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={isDeletingProject}
+              onClick={() => setIsDeleteConfirmOpen(false)}
+              className="text-xs"
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={isDeletingProject}
+              onClick={handleConfirmDeleteProject}
+              className="text-xs"
+            >
+              {isDeletingProject ? "Excluindo..." : "Confirmar Exclusão"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </PageContainer>
   )
 }
-
-export default ProjectDetailPage

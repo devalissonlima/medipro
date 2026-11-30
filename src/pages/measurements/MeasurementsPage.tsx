@@ -1,25 +1,25 @@
 import { useNavigate } from "react-router-dom"
 import {
-  Plus,
-  Search,
-  X,
-  File,
   CheckCircle2,
   Clock,
   DollarSign,
+  File,
   FileEdit,
+  Plus,
+  Search,
+  X,
 } from "lucide-react"
 import { PageContainer } from "@/components/shared/PageContainer"
 import { PageHeader } from "@/components/shared/PageHeader"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
 import { Card, CardContent } from "@/components/ui/card"
-import { useMeasurements } from "./hooks/useMeasurements"
-import { MeasurementTable } from "./components/MeasurementTable"
-import { MeasurementDetailModal } from "./components/MeasurementDetailModal"
-import { ShareLinkModal } from "./components/ShareLinkModal"
+import { Input } from "@/components/ui/input"
+import { Skeleton } from "@/components/ui/skeleton"
 import type { MeasurementStatus } from "@/types/measurement"
 import { formatCurrency } from "@/utils/calculations"
+import { MeasurementDetailModal } from "./components/MeasurementDetailModal"
+import { MeasurementTable } from "./components/MeasurementTable"
+import { useMeasurements } from "./hooks/useMeasurements"
 
 export function MeasurementsPage() {
   const navigate = useNavigate()
@@ -27,20 +27,19 @@ export function MeasurementsPage() {
   const {
     measurements,
     metrics,
+    isLoading,
+    pendingActionId,
     searchTerm,
     statusFilter,
-    selectedMeasurement,
-    shareModalMeasurement,
+    selectedMeasurementId,
     setSearchTerm,
     setStatusFilter,
     deleteMeasurement,
-    duplicateMeasurement,
     finalizeMeasurement,
     openDetailModal,
     closeDetailModal,
-    openShareModal,
-    closeShareModal,
-    copyShareLink,
+    copyInternalLink,
+    printMeasurementPdf,
   } = useMeasurements()
 
   const statusOptions: {
@@ -50,9 +49,13 @@ export function MeasurementsPage() {
   }[] = [
     { label: "Todas", value: "all", count: metrics.totalCount },
     { label: "Rascunhos", value: "draft", count: metrics.draftCount },
-    { label: "Pendentes", value: "pending", count: metrics.pendingCount },
+    { label: "Enviadas", value: "submitted", count: metrics.pendingCount },
     { label: "Aprovadas", value: "approved", count: metrics.approvedCount },
-    { label: "Para Ajustar", value: "rework", count: metrics.reworkCount },
+    {
+      label: "Para Ajustar",
+      value: "revision_requested",
+      count: metrics.reworkCount,
+    },
   ]
 
   const handleEditMeasurement = (id: string) => {
@@ -61,9 +64,8 @@ export function MeasurementsPage() {
 
   return (
     <PageContainer>
-      {/* Header com Ação Principal */}
       <PageHeader
-        title="Medições & Orçamentos"
+        title="Medições & Apontamentos"
         description="Gestão de medições de campo, rascunhos em elaboração e envio ágil para conferência e liquidação."
         actions={
           <Button
@@ -78,14 +80,19 @@ export function MeasurementsPage() {
 
       {/* Métricas Rápidas */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Rascunhos em Elaboração */}
         <Card className="border-slate-200/80 shadow-2xs bg-white">
           <CardContent className="p-4 flex items-center justify-between">
             <div>
-              <p className="text-xs text-slate-500 font-medium">Rascunhos (Salvos)</p>
-              <h3 className="text-2xl font-bold text-slate-700 mt-0.5">
-                {metrics.draftCount}
-              </h3>
+              <p className="text-xs text-slate-500 font-medium">
+                Rascunhos (Salvos)
+              </p>
+              {isLoading ? (
+                <Skeleton className="h-7 w-12 mt-1" />
+              ) : (
+                <h3 className="text-2xl font-bold text-slate-700 mt-0.5">
+                  {metrics.draftCount}
+                </h3>
+              )}
             </div>
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-100 text-slate-600">
               <FileEdit className="h-5 w-5" />
@@ -93,14 +100,19 @@ export function MeasurementsPage() {
           </CardContent>
         </Card>
 
-        {/* Pendentes */}
         <Card className="border-slate-200/80 shadow-2xs bg-white">
           <CardContent className="p-4 flex items-center justify-between">
             <div>
-              <p className="text-xs text-slate-500 font-medium">Aguardando Aprovação</p>
-              <h3 className="text-2xl font-bold text-amber-700 mt-0.5">
-                {metrics.pendingCount}
-              </h3>
+              <p className="text-xs text-slate-500 font-medium">
+                Aguardando Aprovação
+              </p>
+              {isLoading ? (
+                <Skeleton className="h-7 w-12 mt-1" />
+              ) : (
+                <h3 className="text-2xl font-bold text-amber-700 mt-0.5">
+                  {metrics.pendingCount}
+                </h3>
+              )}
             </div>
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-50 text-amber-700 border border-amber-200">
               <Clock className="h-5 w-5" />
@@ -108,14 +120,19 @@ export function MeasurementsPage() {
           </CardContent>
         </Card>
 
-        {/* Aprovadas */}
         <Card className="border-slate-200/80 shadow-2xs bg-white">
           <CardContent className="p-4 flex items-center justify-between">
             <div>
-              <p className="text-xs text-slate-500 font-medium">Valor Aprovado</p>
-              <h3 className="text-2xl font-bold text-emerald-700 mt-0.5 font-mono">
-                {formatCurrency(metrics.approvedValue)}
-              </h3>
+              <p className="text-xs text-slate-500 font-medium">
+                Valor Aprovado
+              </p>
+              {isLoading ? (
+                <Skeleton className="h-7 w-28 mt-1" />
+              ) : (
+                <h3 className="text-2xl font-bold text-emerald-700 mt-0.5 font-mono">
+                  {formatCurrency(metrics.approvedValue)}
+                </h3>
+              )}
             </div>
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200">
               <CheckCircle2 className="h-5 w-5" />
@@ -123,14 +140,19 @@ export function MeasurementsPage() {
           </CardContent>
         </Card>
 
-        {/* Faturamento Geral */}
         <Card className="border-slate-200/80 shadow-2xs bg-white">
           <CardContent className="p-4 flex items-center justify-between">
             <div>
-              <p className="text-xs text-slate-500 font-medium">Volume Total</p>
-              <h3 className="text-2xl font-bold text-slate-900 mt-0.5 font-mono">
-                {formatCurrency(metrics.totalValue)}
-              </h3>
+              <p className="text-xs text-slate-500 font-medium">
+                Volume Total
+              </p>
+              {isLoading ? (
+                <Skeleton className="h-7 w-28 mt-1" />
+              ) : (
+                <h3 className="text-2xl font-bold text-slate-900 mt-0.5 font-mono">
+                  {formatCurrency(metrics.totalValue)}
+                </h3>
+              )}
             </div>
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-700 border border-blue-200">
               <DollarSign className="h-5 w-5" />
@@ -142,11 +164,10 @@ export function MeasurementsPage() {
       {/* Filtros e Busca */}
       <div className="space-y-3">
         <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
-          {/* Busca Textual */}
           <div className="relative flex-1 max-w-md">
             <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400 pointer-events-none" />
             <Input
-              placeholder="Buscar por nome da obra, cliente ou local..."
+              placeholder="Buscar por código, obra, cliente ou local..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="pl-9 pr-9 h-10 border-slate-200 bg-white shadow-2xs focus-visible:ring-amber-500 text-xs"
@@ -165,7 +186,6 @@ export function MeasurementsPage() {
             )}
           </div>
 
-          {/* Abas de Status com Rascunhos */}
           <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
             {statusOptions.map((opt) => {
               const isSelected = statusFilter === opt.value
@@ -200,7 +220,13 @@ export function MeasurementsPage() {
       </div>
 
       {/* Conteúdo Principal / Tabela */}
-      {measurements.length === 0 ? (
+      {isLoading ? (
+        <div className="space-y-3">
+          <Skeleton className="h-14 w-full rounded-xl" />
+          <Skeleton className="h-14 w-full rounded-xl" />
+          <Skeleton className="h-14 w-full rounded-xl" />
+        </div>
+      ) : measurements.length === 0 ? (
         <div className="flex min-h-[300px] flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center shadow-xs">
           <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-50 text-amber-600 border border-amber-200 mb-3">
             <File className="h-7 w-7" />
@@ -210,7 +236,7 @@ export function MeasurementsPage() {
           </h3>
           <p className="mt-1 max-w-sm text-xs text-slate-500 leading-relaxed">
             {searchTerm || statusFilter !== "all"
-              ? "Tente alterar os filtros de busca ou status para visualizar os orçamentos."
+              ? "Tente alterar os filtros de busca ou status para visualizar as medições."
               : "Lance uma medição ou salve um rascunho para continuar editando e enviar mais tarde."}
           </p>
           <div className="mt-5">
@@ -226,38 +252,27 @@ export function MeasurementsPage() {
       ) : (
         <MeasurementTable
           measurements={measurements}
+          pendingActionId={pendingActionId}
           onOpenDetail={openDetailModal}
           onEdit={handleEditMeasurement}
-          onOpenShare={openShareModal}
-          onCopyLink={copyShareLink}
-          onDuplicate={duplicateMeasurement}
+          onCopyLink={copyInternalLink}
+          onPrintPdf={printMeasurementPdf}
           onDelete={deleteMeasurement}
           onFinalize={finalizeMeasurement}
         />
       )}
 
-      {/* Modal de Detalhes da Medição */}
       <MeasurementDetailModal
-        measurement={selectedMeasurement}
+        measurementId={selectedMeasurementId}
         onClose={closeDetailModal}
         onEdit={(m) => {
           closeDetailModal()
           handleEditMeasurement(m.id)
         }}
-        onDelete={(id) => {
-          deleteMeasurement(id)
-          closeDetailModal()
+        onDelete={async (id) => {
+          const ok = await deleteMeasurement(id)
+          if (ok) closeDetailModal()
         }}
-        onOpenShare={(m) => {
-          closeDetailModal()
-          openShareModal(m)
-        }}
-      />
-
-      {/* Modal de Link Compartilhável para WhatsApp */}
-      <ShareLinkModal
-        measurement={shareModalMeasurement}
-        onClose={closeShareModal}
       />
     </PageContainer>
   )

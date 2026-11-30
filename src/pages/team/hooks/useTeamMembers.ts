@@ -1,56 +1,96 @@
-import { useState, useMemo } from "react"
-import { useAuthStore } from "@/stores/authStore"
-import { useTeamStore } from "@/stores/teamStore"
+import { useMemo, useState } from "react"
+import { useToast } from "@/components/ui/use-toast"
 import {
-  PLAN_LICENSE_LIMITS,
+  useCurrentTenant,
+  useTenantMembers,
+  useUpdateTenantMemberStatus,
+} from "@/hooks/api/useTenancy"
+import { getApiErrorMessage } from "@/lib/fetchApi"
+import { useAuthStore } from "@/stores/authStore"
+import type { ApiTeamMemberStatus, TenantMemberResponse } from "@/types/api"
+import {
   TEAM_ACCOUNT_TYPE_CONFIG,
+  type TeamMember,
   type TeamMemberStatus,
+  type TeamRole,
 } from "@/types/team"
 
-export function useTeamMembers() {
-  const user = useAuthStore((state) => state.user)
-  const tenantId = user?.tenantId || "tenant_01"
-  const plan = user?.plano || "Plano Pro"
+function mapApiMember(item: TenantMemberResponse): TeamMember {
+  return {
+    id: item.id,
+    name: item.displayName,
+    email: item.email,
+    accountType: item.role as TeamRole,
+    status: item.status,
+    avatarUrl: item.avatarUrl ?? undefined,
+    phone: item.phone,
+    specialty: item.specialty,
+    baseRate: item.baseRate,
+    signatureUrl: item.signatureUrl,
+    signatureName: item.signatureName,
+    hasValidSignature: item.hasValidSignature,
+    invitedAt: item.invitedAt,
+    activatedAt: item.joinedAt,
+    createdAt: item.createdAt,
+  }
+}
 
-  const {
-    members,
-    isInviteModalOpen,
-    isLimitDialogOpen,
-    openInviteModal,
-    closeModals,
-    deleteMember,
-    resendInvite,
-  } = useTeamStore()
+export function useTeamMembers() {
+  const { toast } = useToast()
+  const user = useAuthStore((state) => state.user)
+
+  const { data: currentTenant, isLoading: isLoadingTenant } =
+    useCurrentTenant()
+  const { data: membersPage, isLoading: isLoadingMembers } = useTenantMembers({
+    page: 1,
+    pageSize: 100,
+  })
+  const updateStatusMutation = useUpdateTenantMemberStatus()
 
   const [searchQuery, setSearchQuery] = useState("")
   const [statusFilter, setStatusFilter] = useState<TeamMemberStatus | "all">(
     "all"
   )
+  const [isInviteModalOpen, setIsInviteModalOpen] = useState(false)
+  const [editingMember, setEditingMember] = useState<TeamMember | null>(null)
+  const [isLimitDialogOpen, setIsLimitDialogOpen] = useState(false)
+  const [pendingStatusMemberId, setPendingStatusMemberId] = useState<
+    string | null
+  >(null)
 
-  const tenantMembers = useMemo(
-    () => members.filter((m) => m.tenantId === tenantId),
-    [members, tenantId]
-  )
+  const tenantMembers = useMemo<TeamMember[]>(() => {
+    return (membersPage?.items ?? []).map(mapApiMember)
+  }, [membersPage?.items])
 
   const planUsage = useMemo(() => {
-    const usedLicenses = tenantMembers.length
-    const maxLicenses = PLAN_LICENSE_LIMITS[plan] ?? 5
-    const percentage = Math.min(
-      100,
-      Math.round((usedLicenses / maxLicenses) * 100)
-    )
+    const entitlement = currentTenant?.entitlement
+    const usage = currentTenant?.usage
+    const maxLicenses = entitlement?.maxTeamLicenses ?? 5
+    const usedLicenses =
+      usage?.occupiedTeamSeatsCount ??
+      tenantMembers.filter(
+        (m) => m.status === "active" || m.status === "invite_sent"
+      ).length
+    const availableLicenses =
+      usage?.availableTeamSeats ?? Math.max(0, maxLicenses - usedLicenses)
+    const planName = entitlement?.planName || user?.plano || "Plano Atual"
+    const percentage =
+      maxLicenses > 0
+        ? Math.min(100, Math.round((usedLicenses / maxLicenses) * 100))
+        : 100
     const isAtLimit = usedLicenses >= maxLicenses
     const isNearLimit = !isAtLimit && percentage >= 80
 
     return {
       usedLicenses,
       maxLicenses,
-      planName: plan,
+      availableLicenses,
+      planName,
       percentage,
       isAtLimit,
       isNearLimit,
     }
-  }, [tenantMembers.length, plan])
+  }, [currentTenant, tenantMembers, user?.plano])
 
   const filteredMembers = useMemo(() => {
     return tenantMembers.filter((member) => {
@@ -61,12 +101,20 @@ export function useTeamMembers() {
       if (searchQuery.trim() !== "") {
         const query = searchQuery.toLowerCase()
         const accountLabel =
-          TEAM_ACCOUNT_TYPE_CONFIG[member.accountType]?.label.toLowerCase() || ""
+          TEAM_ACCOUNT_TYPE_CONFIG[member.accountType]?.label.toLowerCase() ||
+          ""
         const matchesName = member.name.toLowerCase().includes(query)
         const matchesEmail = member.email.toLowerCase().includes(query)
         const matchesRole = accountLabel.includes(query)
+        const matchesSpecialty =
+          member.specialty?.toLowerCase().includes(query) || false
 
-        if (!matchesName && !matchesEmail && !matchesRole) {
+        if (
+          !matchesName &&
+          !matchesEmail &&
+          !matchesRole &&
+          !matchesSpecialty
+        ) {
           return false
         }
       }
@@ -75,13 +123,62 @@ export function useTeamMembers() {
     })
   }, [tenantMembers, statusFilter, searchQuery])
 
-  const statusCounts = useMemo(() => {
-    return {
+  const statusCounts = useMemo(
+    () => ({
       all: tenantMembers.length,
-      invite_sent: tenantMembers.filter((m) => m.status === "invite_sent").length,
+      invite_sent: tenantMembers.filter((m) => m.status === "invite_sent")
+        .length,
       active: tenantMembers.filter((m) => m.status === "active").length,
+      inactive: tenantMembers.filter((m) => m.status === "inactive").length,
+      revoked: tenantMembers.filter((m) => m.status === "revoked").length,
+    }),
+    [tenantMembers]
+  )
+
+  const openInviteModal = () => {
+    if (planUsage.isAtLimit) {
+      setIsLimitDialogOpen(true)
+      return
     }
-  }, [tenantMembers])
+    setEditingMember(null)
+    setIsInviteModalOpen(true)
+  }
+
+  const openEditModal = (member: TeamMember) => {
+    setEditingMember(member)
+    setIsInviteModalOpen(true)
+  }
+
+  const closeModals = () => {
+    setIsInviteModalOpen(false)
+    setEditingMember(null)
+    setIsLimitDialogOpen(false)
+  }
+
+  const changeMemberStatus = async (
+    member: TeamMember,
+    nextStatus: ApiTeamMemberStatus
+  ) => {
+    setPendingStatusMemberId(member.id)
+    try {
+      await updateStatusMutation.mutateAsync({
+        membershipId: member.id,
+        data: { status: nextStatus },
+      })
+      toast({
+        title: "Status do membro atualizado",
+        description: `${member.name} agora está com status "${nextStatus}".`,
+      })
+    } catch (error) {
+      toast({
+        variant: "destructive",
+        title: "Não foi possível alterar o status",
+        description: getApiErrorMessage(error),
+      })
+    } finally {
+      setPendingStatusMemberId(null)
+    }
+  }
 
   const clearFilters = () => {
     setSearchQuery("")
@@ -92,17 +189,21 @@ export function useTeamMembers() {
     members: filteredMembers,
     allMembers: tenantMembers,
     planUsage,
+    isSoloTenant: currentTenant?.tenantType === "solo",
     searchQuery,
     setSearchQuery,
     statusFilter,
     setStatusFilter,
     statusCounts,
+    isLoading: (isLoadingMembers || isLoadingTenant) && !membersPage,
     isInviteModalOpen,
+    editingMember,
     isLimitDialogOpen,
-    openInviteModal: () => openInviteModal(tenantId, plan),
+    pendingStatusMemberId,
+    openInviteModal,
+    openEditModal,
     closeModals,
-    deleteMember,
-    resendInvite,
+    changeMemberStatus,
     clearFilters,
   }
 }

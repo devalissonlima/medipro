@@ -2,12 +2,13 @@ import { Users } from "lucide-react"
 import { PageContainer } from "@/components/shared/PageContainer"
 import { PageHeader } from "@/components/shared/PageHeader"
 import { Badge } from "@/components/ui/badge"
-import { TeamUsageBanner } from "./components/TeamUsageBanner"
-import { TeamFilters } from "./components/TeamFilters"
-import { TeamTable } from "./components/TeamTable"
-import { TeamEmptyState } from "./components/TeamEmptyState"
+import { Skeleton } from "@/components/ui/skeleton"
 import { InviteMemberModal } from "./components/InviteMemberModal"
 import { LimitReachedDialog } from "./components/LimitReachedDialog"
+import { TeamEmptyState } from "./components/TeamEmptyState"
+import { TeamFilters } from "./components/TeamFilters"
+import { TeamTable } from "./components/TeamTable"
+import { TeamUsageBanner } from "./components/TeamUsageBanner"
 import { useTeamMembers } from "./hooks/useTeamMembers"
 
 export function TeamPage() {
@@ -15,14 +16,21 @@ export function TeamPage() {
     members,
     allMembers,
     planUsage,
+    isSoloTenant,
     searchQuery,
     setSearchQuery,
     statusFilter,
     setStatusFilter,
     statusCounts,
+    isLoading,
+    isInviteModalOpen,
+    editingMember,
+    isLimitDialogOpen,
+    pendingStatusMemberId,
     openInviteModal,
-    deleteMember,
-    resendInvite,
+    openEditModal,
+    closeModals,
+    changeMemberStatus,
     clearFilters,
   } = useTeamMembers()
 
@@ -30,7 +38,7 @@ export function TeamPage() {
     <PageContainer className="space-y-6 pb-24">
       <PageHeader
         title="Minha Equipe"
-        description="Crie acessos para Supervisores e Membros da sua empresa conforme a capacidade de licenças do plano."
+        description="Gerencie acessos, papéis e status de Supervisores e Membros conforme a capacidade de licenças do plano."
         badge={
           <Badge
             variant="outline"
@@ -42,52 +50,68 @@ export function TeamPage() {
         }
       />
 
-      {/* Barra de Capacidade e Licenças do Plano */}
-      <TeamUsageBanner usage={planUsage} />
-
-      {/* Busca, Filtros e Botão Novo Membro */}
-      <TeamFilters
-        searchQuery={searchQuery}
-        statusFilter={statusFilter}
-        statusCounts={statusCounts}
-        isAtLimit={planUsage.isAtLimit}
-        onSearchChange={setSearchQuery}
-        onStatusChange={setStatusFilter}
-        onOpenInvite={openInviteModal}
-        onClearFilters={clearFilters}
-      />
-
-      {/* Tabela de Listagem ou Estado Vazio */}
-      {members.length === 0 ? (
-        <TeamEmptyState
-          onClearFilters={clearFilters}
-          onOpenInvite={openInviteModal}
-          isFiltered={searchQuery !== "" || statusFilter !== "all"}
-        />
-      ) : (
-        <div className="space-y-2">
-          <div className="flex items-center justify-between px-1">
-            <span className="text-xs font-semibold text-slate-500">
-              Usuários Listados ({members.length})
-            </span>
-            <span className="text-xs text-slate-400">
-              Total vinculado ao plano: {allMembers.length}
-            </span>
-          </div>
-
-          <TeamTable
-            members={members}
-            onResendInvite={resendInvite}
-            onDelete={deleteMember}
-          />
+      {isLoading ? (
+        <div className="space-y-4">
+          <Skeleton className="h-28 w-full rounded-xl" />
+          <Skeleton className="h-20 w-full rounded-xl" />
+          <Skeleton className="h-64 w-full rounded-xl" />
         </div>
+      ) : (
+        <>
+          <TeamUsageBanner usage={planUsage} />
+
+          <TeamFilters
+            searchQuery={searchQuery}
+            statusFilter={statusFilter}
+            statusCounts={statusCounts}
+            isAtLimit={planUsage.isAtLimit}
+            isSoloTenant={isSoloTenant}
+            onSearchChange={setSearchQuery}
+            onStatusChange={setStatusFilter}
+            onOpenInvite={openInviteModal}
+            onClearFilters={clearFilters}
+          />
+
+          {members.length === 0 ? (
+            <TeamEmptyState
+              onClearFilters={clearFilters}
+              onOpenInvite={openInviteModal}
+              isFiltered={searchQuery !== "" || statusFilter !== "all"}
+            />
+          ) : (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between px-1">
+                <span className="text-xs font-semibold text-slate-500">
+                  Usuários Listados ({members.length})
+                </span>
+                <span className="text-xs text-slate-400">
+                  Total no workspace: {allMembers.length}
+                </span>
+              </div>
+
+              <TeamTable
+                members={members}
+                pendingStatusMemberId={pendingStatusMemberId}
+                onEdit={openEditModal}
+                onChangeStatus={changeMemberStatus}
+              />
+            </div>
+          )}
+        </>
       )}
 
-      {/* Modal de Cadastro de Novo Membro */}
-      <InviteMemberModal />
+      <InviteMemberModal
+        open={isInviteModalOpen}
+        editingMember={editingMember}
+        onClose={closeModals}
+      />
 
-      {/* Diálogo de Limite Atingido */}
-      <LimitReachedDialog />
+      <LimitReachedDialog
+        open={isLimitDialogOpen}
+        planName={planUsage.planName}
+        maxLicenses={planUsage.maxLicenses}
+        onClose={closeModals}
+      />
     </PageContainer>
   )
 }

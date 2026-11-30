@@ -31,6 +31,8 @@ const toastVariants = cva(
           "border-emerald-200 bg-emerald-50 text-emerald-950 shadow-emerald-900/10",
         destructive:
           "destructive group border-rose-200 bg-rose-50 text-rose-950 shadow-rose-900/10",
+        warning:
+          "border-amber-200 bg-amber-50 text-amber-950 shadow-amber-900/10",
         info: "border-blue-200 bg-blue-50 text-blue-950 shadow-blue-900/10",
       },
     },

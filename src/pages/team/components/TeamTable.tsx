@@ -5,19 +5,22 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { TeamMemberRow } from "./TeamMemberRow"
+import type { ApiTeamMemberStatus } from "@/types/api"
 import type { TeamMember } from "@/types/team"
+import { TeamMemberRow } from "./TeamMemberRow"
 
 interface TeamTableProps {
   members: TeamMember[]
-  onResendInvite: (id: string) => void
-  onDelete: (id: string) => void
+  pendingStatusMemberId: string | null
+  onEdit: (member: TeamMember) => void
+  onChangeStatus: (member: TeamMember, nextStatus: ApiTeamMemberStatus) => void
 }
 
 export function TeamTable({
   members,
-  onResendInvite,
-  onDelete,
+  pendingStatusMemberId,
+  onEdit,
+  onChangeStatus,
 }: TeamTableProps) {
   return (
     <div className="rounded-xl border border-slate-200/90 bg-white overflow-x-auto shadow-2xs">
@@ -36,7 +39,7 @@ export function TeamTable({
             <TableHead className="font-semibold text-slate-700 text-xs w-40">
               Data
             </TableHead>
-            <TableHead className="font-semibold text-slate-700 text-xs w-48 text-right">
+            <TableHead className="font-semibold text-slate-700 text-xs w-36 text-right">
               Ações
             </TableHead>
           </TableRow>
@@ -47,8 +50,9 @@ export function TeamTable({
             <TeamMemberRow
               key={member.id}
               member={member}
-              onResendInvite={onResendInvite}
-              onDelete={onDelete}
+              isPendingStatus={pendingStatusMemberId === member.id}
+              onEdit={onEdit}
+              onChangeStatus={onChangeStatus}
             />
           ))}
         </TableBody>

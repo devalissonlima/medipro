@@ -1,22 +1,23 @@
 import React, { useRef } from "react"
 import {
-  Trash2,
-  Camera,
-  X,
-  CheckCircle2,
   AlertTriangle,
-  Wrench,
+  Camera,
+  CheckCircle2,
   MapPin,
+  Trash2,
+  Wrench,
+  X,
 } from "lucide-react"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Select } from "@/components/ui/select"
-import { Button } from "@/components/ui/button"
-import { Badge } from "@/components/ui/badge"
 import { Textarea } from "@/components/ui/textarea"
+import { useMeasurementUnits } from "@/hooks/api/useCatalog"
+import type { MeasurementUnitResponse } from "@/types/api"
 import type { MeasurementServiceItem } from "@/types/measurement"
 import {
   CATALOG_ITEM_TYPE_BADGES,
-  MEASUREMENT_UNIT_OPTIONS,
   normalizeMeasurementUnit,
   type CatalogItemType,
 } from "@/types/service"
@@ -25,12 +26,14 @@ import { formatCurrency } from "@/utils/calculations"
 interface OutOfScopeServiceCardProps {
   index: number
   item: MeasurementServiceItem
+  units?: MeasurementUnitResponse[]
   onUpdate: (
     itemId: string,
     field:
       | "serviceName"
       | "materialName"
       | "unit"
+      | "unitId"
       | "itemType"
       | "quantity"
       | "unitPrice",
@@ -48,17 +51,26 @@ interface OutOfScopeServiceCardProps {
 export const OutOfScopeServiceCard: React.FC<OutOfScopeServiceCardProps> = ({
   index,
   item,
+  units: propUnits,
   onUpdate,
   onUpdateAuditField,
   onRemove,
   isReadOnly = false,
 }) => {
+  const { data: queryUnits = [] } = useMeasurementUnits(!propUnits)
+  const units = propUnits ?? queryUnits
+
   const fileInputRef = useRef<HTMLInputElement>(null)
   const itemType: CatalogItemType = item.itemType || "labor"
   const badgeInfo = CATALOG_ITEM_TYPE_BADGES[itemType]
   const normalizedUnit = normalizeMeasurementUnit(item.unit)
-  const hasCustomUnit = !MEASUREMENT_UNIT_OPTIONS.some(
-    (o) => o.value === normalizedUnit
+
+  const matchedUnit = units.find(
+    (u) =>
+      (item.unitId && u.id === item.unitId) ||
+      u.code === item.unit ||
+      u.symbol === item.unit ||
+      normalizeMeasurementUnit(u.code) === normalizedUnit
   )
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -74,7 +86,6 @@ export const OutOfScopeServiceCard: React.FC<OutOfScopeServiceCardProps> = ({
 
   return (
     <div className="rounded-xl border-2 border-dashed border-amber-300 bg-amber-50/25 p-4 sm:p-5 shadow-xs space-y-4 relative group hover:border-amber-400 transition-colors">
-      {/* Cabeçalho do Item */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-200/70 pb-3">
         <div className="flex flex-wrap items-center gap-2 min-w-0">
           <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-amber-500 text-[11px] font-bold text-slate-950">
@@ -131,11 +142,13 @@ export const OutOfScopeServiceCard: React.FC<OutOfScopeServiceCardProps> = ({
       <div className="flex items-start gap-2 text-xs text-amber-900 bg-amber-100/60 p-2.5 rounded-lg border border-amber-200">
         <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
         <p className="text-[11px] leading-relaxed">
-          <strong>Serviço Extra Não Previsto na Obra:</strong> Este item não consta no escopo orçado do projeto. O valor fica isolado em auditoria pendente e necessita da aprovação do gestor/encarregado para liberação do pagamento.
+          <strong>Serviço Extra Não Previsto na Obra:</strong> Este item não
+          consta no escopo orçado do projeto. O valor fica isolado em auditoria
+          pendente e necessita da aprovação do gestor/encarregado para liberação
+          do pagamento.
         </p>
       </div>
 
-      {/* ZONA 1: O que foi executado e onde/qual material */}
       <div className="grid grid-cols-1 sm:grid-cols-12 gap-4">
         <div className="sm:col-span-7 space-y-1.5">
           <label className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
@@ -150,8 +163,8 @@ export const OutOfScopeServiceCard: React.FC<OutOfScopeServiceCardProps> = ({
               itemType === "material"
                 ? "Ex: Argamassa AC3 Branca, Selante PU..."
                 : itemType === "subcontract"
-                ? "Ex: Diária de Ajudante, Frete / Içamento..."
-                : "Ex: Soleira extra, Polimento adicional..."
+                  ? "Ex: Diária de Ajudante, Frete / Içamento..."
+                  : "Ex: Soleira extra, Polimento adicional..."
             }
             value={item.serviceName}
             disabled={isReadOnly}
@@ -175,7 +188,6 @@ export const OutOfScopeServiceCard: React.FC<OutOfScopeServiceCardProps> = ({
         </div>
       </div>
 
-      {/* ZONA 2: Cálculo de Quantidade e Preço */}
       <div className="rounded-xl border border-amber-200/80 bg-white/80 p-3.5 sm:p-4">
         <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-end">
           <div className="sm:col-span-3 space-y-1.5">
@@ -183,17 +195,25 @@ export const OutOfScopeServiceCard: React.FC<OutOfScopeServiceCardProps> = ({
               Unidade de Medida
             </label>
             <Select
-              value={normalizedUnit}
+              value={matchedUnit?.id || normalizedUnit}
               disabled={isReadOnly}
-              onChange={(e) => onUpdate(item.id, "unit", e.target.value)}
+              onChange={(e) => {
+                const selected = units.find((u) => u.id === e.target.value)
+                if (selected) {
+                  onUpdate(item.id, "unitId", selected.id)
+                  onUpdate(item.id, "unit", selected.symbol || selected.code)
+                } else {
+                  onUpdate(item.id, "unit", e.target.value)
+                }
+              }}
               className="h-10 text-xs bg-white"
             >
-              {MEASUREMENT_UNIT_OPTIONS.map((opt) => (
-                <option key={opt.key} value={opt.value}>
-                  {opt.label}
+              {units.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.symbol || u.code} ({u.name})
                 </option>
               ))}
-              {hasCustomUnit && (
+              {!matchedUnit && (
                 <option value={normalizedUnit}>{normalizedUnit}</option>
               )}
             </Select>
@@ -253,7 +273,6 @@ export const OutOfScopeServiceCard: React.FC<OutOfScopeServiceCardProps> = ({
         </div>
       </div>
 
-      {/* Bloco de Justificativa Textual e Foto de Evidência Obrigatórias */}
       <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 pt-2 border-t border-amber-200/60">
         <div className="sm:col-span-7 space-y-1">
           <label className="text-[11px] font-bold text-slate-700 flex items-center justify-between">

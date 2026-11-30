@@ -1,7 +1,7 @@
-import { useState, useMemo, useEffect } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { useNavigate, useParams, useSearchParams } from "react-router-dom"
-import { useSmartBack } from "@/hooks/useSmartBack"
 import {
+  AlertCircle,
   ArrowLeft,
   Building2,
   Calendar,
@@ -10,51 +10,58 @@ import {
   Plus,
   Ruler,
   Trash2,
-  AlertCircle,
   Wrench,
 } from "lucide-react"
-import { PageContainer } from "@/components/shared/PageContainer"
 import {
   CatalogServicePickerModal,
   type CatalogPickerItem,
 } from "@/components/shared/CatalogServicePickerModal"
+import { PageContainer } from "@/components/shared/PageContainer"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Select } from "@/components/ui/select"
+import { Skeleton } from "@/components/ui/skeleton"
 import { Textarea } from "@/components/ui/textarea"
-import { Badge } from "@/components/ui/badge"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { useToast } from "@/components/ui/use-toast"
+import {
+  useBudgetDetail,
+  useCreateBudget,
+  useTransitionBudgetStatus,
+  useUpdateBudget,
+} from "@/hooks/api/useBudgets"
+import { useCatalogItems, useMeasurementUnits } from "@/hooks/api/useCatalog"
+import { useClientDetail, useClientsList } from "@/hooks/api/useClients"
+import { useProjectsList } from "@/hooks/api/useProjects"
+import { useCurrentTenant } from "@/hooks/api/useTenancy"
+import { useSmartBack } from "@/hooks/useSmartBack"
+import { ApiError, getApiErrorMessage } from "@/lib/fetchApi"
 import { SummaryFooter } from "@/pages/measurements/components/form/SummaryFooter"
 import { useAuthStore } from "@/stores/authStore"
-import { useClientsStore } from "@/stores/clientsStore"
-import { useProjectsStore } from "@/stores/projectsStore"
-import { useMasterCatalogStore } from "@/stores/masterCatalogStore"
-import { useServicesStore } from "@/stores/servicesStore"
-import { useBrandingStore } from "@/stores/brandingStore"
-import { useBudgetsStore, calculateBudgetTotals } from "@/stores/budgetsStore"
-import {
-  CATALOG_ITEM_TYPE_BADGES,
-  MASTER_SERVICE_UNIT_LABELS,
-  type CatalogItemType,
-} from "@/types/catalog"
-import {
-  MEASUREMENT_UNIT_OPTIONS,
-  SERVICE_UNIT_LABELS,
-  normalizeMeasurementUnit,
-} from "@/types/service"
-import type { BudgetItem, BudgetStatus, BudgetType } from "@/types/budget"
+import type { BudgetType } from "@/types/budget"
+import { CATALOG_ITEM_TYPE_BADGES, type CatalogItemType } from "@/types/catalog"
 import { formatCurrency } from "@/utils/calculations"
 
-interface UnifiedCatalogEntry {
-  key: string
-  masterServiceId?: string
+interface BudgetFormItem {
+  localId: string
+  catalogItemId: string | null
   itemType: CatalogItemType
-  name: string
-  category: string
-  unit: string
-  suggestedPrice: number
-  description?: string
-  tags?: string[]
+  environment: string
+  itemName: string
+  description: string
+  unitId: string | null
+  unitCode: string
+  quantity: number
+  unitSalePrice: number
+  unitCostPrice: number
+  discountAmount: number
+}
+
+function defaultValidDate() {
+  const d = new Date()
+  d.setDate(d.getDate() + 15)
+  return d.toISOString().split("T")[0]
 }
 
 export function BudgetFormPage() {
@@ -62,88 +69,149 @@ export function BudgetFormPage() {
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
   const goBack = useSmartBack("/orcamentos")
+  const { toast } = useToast()
 
   const user = useAuthStore((state) => state.user)
-  const tenantId = user?.tenantId || "tenant_01"
   const isSupervisor = user?.role === "PROJECT_SUPERVISOR"
-
-  const clients = useClientsStore((state) => state.clients)
-  const projects = useProjectsStore((state) => state.projects)
-  const masterCatalog = useMasterCatalogStore((state) => state.services)
-  const personalServices = useServicesStore((state) => state.services)
-  const getBrandIdentity = useBrandingStore((state) => state.getBrandIdentity)
-  const { budgets, addBudget, updateBudget } = useBudgetsStore()
-
-  const existingBudget = useMemo(
-    () => (editId ? budgets.find((b) => b.id === editId) || null : null),
-    [budgets, editId]
-  )
-
   const preselectedProjectId = searchParams.get("projectId") || ""
-  const defaultBrand = useMemo(
-    () => getBrandIdentity(tenantId),
-    [getBrandIdentity, tenantId]
+
+  const { data: existingBudget, isLoading: isLoadingDetail } =
+    useBudgetDetail(editId)
+  const { data: clientsPage } = useClientsList({
+    page: 1,
+    pageSize: 100,
+    status: "active",
+  })
+  const { data: projectsPage } = useProjectsList({ page: 1, pageSize: 100 })
+  const { data: catalogPage } = useCatalogItems({
+    page: 1,
+    pageSize: 100,
+    isActive: true,
+  })
+  const { data: units = [] } = useMeasurementUnits()
+  const { data: currentTenant } = useCurrentTenant()
+
+  const createBudgetMutation = useCreateBudget()
+  const updateBudgetMutation = useUpdateBudget()
+  const transitionStatusMutation = useTransitionBudgetStatus()
+
+  const clients = useMemo(
+    () => clientsPage?.items ?? [],
+    [clientsPage?.items]
+  )
+  const projects = useMemo(
+    () => projectsPage?.items ?? [],
+    [projectsPage?.items]
+  )
+  const catalogItems = useMemo(
+    () => catalogPage?.items ?? [],
+    [catalogPage?.items]
   )
 
-  const tenantProjects = useMemo(
-    () => projects.filter((p) => p.tenantId === tenantId),
-    [projects, tenantId]
-  )
-
-  const defaultValidDate = () => {
-    const d = new Date()
-    d.setDate(d.getDate() + 15)
-    return d.toISOString().split("T")[0]
-  }
-
-  // Estado do formulário
+  const [initialized, setInitialized] = useState(false)
   const [budgetType, setBudgetType] = useState<BudgetType>(
-    existingBudget?.budgetType || (preselectedProjectId ? "additive" : "base")
+    preselectedProjectId ? "additive" : "base"
   )
-  const [projectId, setProjectId] = useState<string>(
-    existingBudget?.projectId || preselectedProjectId
+  const [projectId, setProjectId] = useState(preselectedProjectId)
+  const [clientId, setClientId] = useState("")
+  const [clientAddressId, setClientAddressId] = useState("")
+  const [title, setTitle] = useState("")
+  const [description, setDescription] = useState("")
+  const [validUntil, setValidUntil] = useState(defaultValidDate())
+  const [executionDeadline, setExecutionDeadline] = useState("10 dias úteis")
+  const [paymentTerms, setPaymentTerms] = useState(
+    "50% na aprovação + 50% na entrega"
   )
-  const [clientId, setClientId] = useState<string>(
-    existingBudget?.clientId || clients[0]?.id || ""
-  )
-  const [title, setTitle] = useState<string>(existingBudget?.title || "")
-  const [validUntil, setValidUntil] = useState<string>(
-    existingBudget?.validUntil || defaultValidDate()
-  )
-  const [executionDeadline, setExecutionDeadline] = useState<string>(
-    existingBudget?.executionDeadline || "10 dias úteis"
-  )
-  const [paymentTerms, setPaymentTerms] = useState<string>(
-    existingBudget?.paymentTerms || "50% na aprovação + 50% na entrega"
-  )
-  const [termsAndConditions, setTermsAndConditions] = useState<string>(
-    existingBudget?.termsAndConditions || defaultBrand.defaultTerms || ""
-  )
-  const [items, setItems] = useState<BudgetItem[]>(existingBudget?.items || [])
+  const [termsAndConditions, setTermsAndConditions] = useState("")
+  const [discountAmount, setDiscountAmount] = useState("0")
+  const [bdiPercentage, setBdiPercentage] = useState("0")
+  const [surchargeAmount, setSurchargeAmount] = useState("0")
+  const [internalNotes, setInternalNotes] = useState("")
+  const [items, setItems] = useState<BudgetFormItem[]>([])
   const [error, setError] = useState<string | null>(null)
-  const [isSubmitting, setIsSubmitting] = useState(false)
-
-  // Modal seletor do Catálogo Unificado
   const [isPickerOpen, setIsPickerOpen] = useState(false)
 
-  // Sincroniza projeto pré-selecionado na URL (?projectId=xxx)
+  const { data: clientDetail } = useClientDetail(clientId || null)
+
   useEffect(() => {
-    if (!editId && preselectedProjectId) {
-      const proj = tenantProjects.find((p) => p.id === preselectedProjectId)
+    if (editId && existingBudget) {
+      const canEditStatus =
+        existingBudget.status === "draft" ||
+        (existingBudget.status === "in_review" && !isSupervisor)
+      if (!canEditStatus) {
+        toast({
+          variant: "destructive",
+          title: "Edição não permitida",
+          description:
+            "Orçamentos já enviados ou finalizados não podem ser editados.",
+        })
+        navigate(`/orcamentos/${existingBudget.id}`, { replace: true })
+        return
+      }
+    }
+
+    if (editId && existingBudget && !initialized) {
+      setBudgetType(existingBudget.budgetType)
+      setProjectId(existingBudget.projectId || "")
+      setClientId(existingBudget.client.id)
+      setClientAddressId(existingBudget.address?.id || "")
+      setTitle(existingBudget.title)
+      setDescription(existingBudget.description || "")
+      setValidUntil(existingBudget.validUntil.slice(0, 10))
+      setExecutionDeadline(existingBudget.executionDeadline)
+      setPaymentTerms(existingBudget.paymentTerms)
+      setTermsAndConditions(existingBudget.termsAndConditions)
+      setDiscountAmount(String(existingBudget.discountAmount || 0))
+      setBdiPercentage(String(existingBudget.bdiPercentage || 0))
+      setSurchargeAmount(String(existingBudget.surchargeAmount || 0))
+      setInternalNotes(existingBudget.internalNotes || "")
+      setItems(
+        existingBudget.items.map((item) => ({
+          localId: item.id,
+          catalogItemId: item.catalogItemId,
+          itemType: item.itemType,
+          environment: item.environment || "",
+          itemName: item.itemName,
+          description: item.description || "",
+          unitId: item.unitId,
+          unitCode: item.unitCode,
+          quantity: item.quantity,
+          unitSalePrice: item.unitSalePrice,
+          unitCostPrice: item.unitCostPrice ?? 0,
+          discountAmount: item.discountAmount || 0,
+        }))
+      )
+      setInitialized(true)
+    }
+  }, [editId, existingBudget, initialized, isSupervisor, navigate, toast])
+
+  useEffect(() => {
+    if (!editId && currentTenant?.settings?.defaultTerms && !termsAndConditions) {
+      setTermsAndConditions(currentTenant.settings.defaultTerms)
+    }
+  }, [editId, currentTenant?.settings?.defaultTerms, termsAndConditions])
+
+  useEffect(() => {
+    if (!editId && !clientId && clients.length > 0 && !preselectedProjectId) {
+      setClientId(clients[0].id)
+    }
+  }, [editId, clientId, clients, preselectedProjectId])
+
+  useEffect(() => {
+    if (!editId && preselectedProjectId && projects.length > 0) {
+      const proj = projects.find((p) => p.id === preselectedProjectId)
       if (proj) {
         setProjectId(proj.id)
         setClientId(proj.clientId)
         setBudgetType("additive")
-        if (!title) {
-          setTitle(`Aditivo - ${proj.title}`)
-        }
+        if (!title) setTitle(`Aditivo - ${proj.title}`)
       }
     }
-  }, [preselectedProjectId, editId, tenantProjects])
+  }, [editId, preselectedProjectId, projects, title])
 
-  const handleSelectProject = (newProjId: string) => {
-    setProjectId(newProjId)
-    const proj = tenantProjects.find((p) => p.id === newProjId)
+  const handleSelectProject = (nextProjId: string) => {
+    setProjectId(nextProjId)
+    const proj = projects.find((p) => p.id === nextProjId)
     if (proj) {
       setClientId(proj.clientId)
       if (!editId && budgetType === "additive" && !title.trim()) {
@@ -152,132 +220,143 @@ export function BudgetFormPage() {
     }
   }
 
-  // Catálogo unificado combinando Master Catalog (empresa) + preços sugeridos de personalServices
-  const unifiedCatalog = useMemo<UnifiedCatalogEntry[]>(() => {
-    const entries: UnifiedCatalogEntry[] = []
-    const addedKeys = new Set<string>()
-
-    if (user?.role === "SOLO") {
-      personalServices.forEach((s) => {
-        const key = (s.masterServiceId || s.name).toLowerCase()
-        addedKeys.add(key)
-        entries.push({
-          key: `srv-${s.id}`,
-          masterServiceId: s.masterServiceId || s.id,
-          itemType: s.itemType || "labor",
-          name: s.name,
-          category: s.category,
-          unit: SERVICE_UNIT_LABELS[s.unit] || s.unit,
-          suggestedPrice: s.basePrice,
-          description: s.description,
-          tags: s.complexityTags,
-        })
-      })
+  const canSubmit = useMemo(() => {
+    if (!title.trim() || !validUntil || !clientId) return false
+    if (budgetType === "additive" && !projectId) return false
+    if (items.length === 0) return false
+    if (items.some((i) => !i.itemName.trim() || Number(i.quantity) <= 0)) {
+      return false
     }
-
-    masterCatalog.forEach((m) => {
-      const matchPersonal = personalServices.find(
-        (p) =>
-          p.masterServiceId === m.id ||
-          p.name.toLowerCase() === m.name.toLowerCase()
-      )
-      const key = m.id.toLowerCase()
-      if (addedKeys.has(key) || addedKeys.has(m.name.toLowerCase())) return
-      addedKeys.add(key)
-      entries.push({
-        key: `mst-${m.id}`,
-        masterServiceId: m.id,
-        itemType: m.itemType || "labor",
-        name: m.name,
-        category: m.category,
-        unit: MASTER_SERVICE_UNIT_LABELS[m.defaultUnit] || m.defaultUnit,
-        suggestedPrice: matchPersonal?.basePrice || 0,
-        description: matchPersonal?.description,
-        tags: matchPersonal?.complexityTags,
-      })
-    })
-
-    return entries
-  }, [user?.role, masterCatalog, personalServices])
+    return true
+  }, [title, validUntil, clientId, budgetType, projectId, items])
 
   const pickerItems = useMemo<CatalogPickerItem[]>(() => {
-    return unifiedCatalog.map((entry) => ({
-      id: entry.key,
-      itemType: entry.itemType,
-      name: entry.name,
-      category: entry.category,
-      unit: entry.unit,
-      price: entry.suggestedPrice,
-      description: entry.description,
-      tags: entry.tags,
+    return catalogItems.map((item) => ({
+      id: item.id,
+      itemType: item.itemType,
+      name: item.name,
+      category: item.category,
+      unit: item.unit.symbol || item.unit.code,
+      price: item.defaultUnitPrice ?? 0,
+      description: item.description ?? undefined,
+      tags: item.complexityTags,
     }))
-  }, [unifiedCatalog])
+  }, [catalogItems])
 
-  const totals = useMemo(() => calculateBudgetTotals(items), [items])
+  const totals = useMemo(() => {
+    let laborTotal = 0
+    let materialTotal = 0
+    let subcontractTotal = 0
+    let subtotal = 0
+
+    for (const item of items) {
+      const lineSub = Math.max(
+        0,
+        Number(
+          (
+            (Number(item.quantity) || 0) * (Number(item.unitSalePrice) || 0) -
+            (Number(item.discountAmount) || 0)
+          ).toFixed(2)
+        )
+      )
+      subtotal += lineSub
+      if (item.itemType === "labor") laborTotal += lineSub
+      else if (item.itemType === "material") materialTotal += lineSub
+      else subcontractTotal += lineSub
+    }
+
+    const globalDiscount = Math.max(
+      0,
+      parseFloat(discountAmount.replace(",", ".")) || 0
+    )
+    const bdiPct = Math.max(0, parseFloat(bdiPercentage.replace(",", ".")) || 0)
+    const surcharge = Math.max(
+      0,
+      parseFloat(surchargeAmount.replace(",", ".")) || 0
+    )
+
+    const netBase = Math.max(0, subtotal - globalDiscount)
+    const bdiAmt = Number(((netBase * bdiPct) / 100).toFixed(2))
+    const totalAmount = Number((netBase + bdiAmt + surcharge).toFixed(2))
+
+    return {
+      laborTotal,
+      materialTotal,
+      subcontractTotal,
+      subtotal,
+      totalAmount,
+    }
+  }, [items, discountAmount, bdiPercentage, surchargeAmount])
 
   const handleSelectPickerItem = (picked: CatalogPickerItem) => {
-    const entry = unifiedCatalog.find((e) => e.key === picked.id)
-    if (!entry) return
-    const qty = 1
-    const price = entry.suggestedPrice
-    const newItem: BudgetItem = {
-      id: `bi-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
-      masterServiceId: entry.masterServiceId,
-      itemType: entry.itemType,
-      environment: "",
-      description: entry.name,
-      unit: normalizeMeasurementUnit(entry.unit),
-      quantity: qty,
-      unitPrice: price,
-      subtotal: Number((qty * price).toFixed(2)),
-    }
-    setItems((prev) => [...prev, newItem])
+    const cat = catalogItems.find((c) => c.id === picked.id)
+    if (!cat) return
+
+    setItems((prev) => [
+      ...prev,
+      {
+        localId: `bi-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        catalogItemId: cat.id,
+        itemType: cat.itemType,
+        environment: "",
+        itemName: cat.name,
+        description: cat.description || "",
+        unitId: cat.unit.id,
+        unitCode: cat.unit.code,
+        quantity: 1,
+        unitSalePrice: cat.defaultUnitPrice ?? 0,
+        unitCostPrice: 0,
+        discountAmount: 0,
+      },
+    ])
     setIsPickerOpen(false)
     setError(null)
   }
 
   const handleAddCustomItem = (itemType: CatalogItemType = "labor") => {
-    const newItem: BudgetItem = {
-      id: `bi-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
-      itemType,
-      environment: "",
-      description: "",
-      unit: itemType === "subcontract" ? "diária" : itemType === "material" ? "unidade" : "m²",
-      quantity: 1,
-      unitPrice: 0,
-      subtotal: 0,
-    }
-    setItems((prev) => [...prev, newItem])
+    const defaultUnit =
+      itemType === "subcontract"
+        ? units.find((u) => u.code === "diaria") || units[0]
+        : itemType === "material"
+          ? units.find((u) => u.code === "un") || units[0]
+          : units.find((u) => u.code === "m2") || units[0]
+
+    setItems((prev) => [
+      ...prev,
+      {
+        localId: `bi-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        catalogItemId: null,
+        itemType,
+        environment: "",
+        itemName: "",
+        description: "",
+        unitId: defaultUnit?.id || null,
+        unitCode: defaultUnit?.code || "m2",
+        quantity: 1,
+        unitSalePrice: 0,
+        unitCostPrice: 0,
+        discountAmount: 0,
+      },
+    ])
     setError(null)
   }
 
   const handleUpdateItem = (
-    itemId: string,
-    field: keyof BudgetItem,
-    value: string | number
+    localId: string,
+    patch: Partial<BudgetFormItem>
   ) => {
     setItems((prev) =>
-      prev.map((item) => {
-        if (item.id !== itemId) return item
-        const updated: BudgetItem = {
-          ...item,
-          [field]: value,
-        }
-        if (field === "quantity" || field === "unitPrice") {
-          const qty = Number(updated.quantity) || 0
-          const price = Number(updated.unitPrice) || 0
-          updated.subtotal = Number((qty * price).toFixed(2))
-        }
-        return updated
-      })
+      prev.map((item) =>
+        item.localId === localId ? { ...item, ...patch } : item
+      )
     )
   }
 
-  const handleRemoveItem = (itemId: string) => {
-    setItems((prev) => prev.filter((i) => i.id !== itemId))
+  const handleRemoveItem = (localId: string) => {
+    setItems((prev) => prev.filter((i) => i.localId !== localId))
   }
 
-  const handleSave = (targetStatus: BudgetStatus) => {
+  const handleSave = async (sendImmediately: boolean) => {
     setError(null)
 
     if (!title.trim()) {
@@ -289,83 +368,148 @@ export function BudgetFormPage() {
       return
     }
     if (budgetType === "additive" && !projectId) {
-      setError("Um orçamento aditivo deve estar vinculado a um projeto existente.")
+      setError("Um orçamento aditivo deve estar vinculado a uma obra.")
       return
     }
     if (items.length === 0) {
       setError("Adicione pelo menos um item à composição do orçamento.")
       return
     }
-    const invalidItem = items.find(
-      (i) => !i.description.trim() || i.quantity <= 0
-    )
-    if (invalidItem) {
-      setError("Todos os itens devem possuir descrição e quantidade maior que zero.")
+    if (items.some((i) => !i.itemName.trim() || i.quantity <= 0)) {
+      setError(
+        "Todos os itens devem possuir descrição e quantidade maior que zero."
+      )
       return
     }
 
-    setIsSubmitting(true)
     const payload = {
-      tenantId,
       clientId,
-      projectId: projectId || undefined,
+      clientAddressId: clientAddressId || null,
+      projectId: projectId || null,
       budgetType,
       title: title.trim(),
-      status: isSupervisor ? ("draft" as BudgetStatus) : targetStatus,
+      description: description.trim() || null,
       validUntil,
-      paymentTerms: paymentTerms.trim(),
-      executionDeadline: executionDeadline.trim(),
-      termsAndConditions: termsAndConditions.trim(),
-      items,
-      signatureUrl: user?.signatureUrl || existingBudget?.signatureUrl,
-      signatureName:
-        user?.signatureName || existingBudget?.signatureName || user?.name,
+      paymentTerms: paymentTerms.trim() || null,
+      executionDeadline: executionDeadline.trim() || null,
+      termsAndConditions: termsAndConditions.trim() || null,
+      discountAmount: Math.max(
+        0,
+        parseFloat(discountAmount.replace(",", ".")) || 0
+      ),
+      bdiPercentage: Math.max(
+        0,
+        parseFloat(bdiPercentage.replace(",", ".")) || 0
+      ),
+      surchargeAmount: Math.max(
+        0,
+        parseFloat(surchargeAmount.replace(",", ".")) || 0
+      ),
+      internalNotes: internalNotes.trim() || null,
+      items: items.map((item, idx) => ({
+        catalogItemId: item.catalogItemId,
+        itemType: item.itemType,
+        environment: item.environment.trim() || null,
+        itemName: item.itemName.trim(),
+        description: item.description.trim() || null,
+        unitId: item.unitId,
+        unitCode: item.unitCode,
+        quantity: Number(item.quantity),
+        unitSalePrice: Number(item.unitSalePrice) || 0,
+        unitCostPrice: isSupervisor ? 0 : Number(item.unitCostPrice) || 0,
+        discountAmount: Number(item.discountAmount) || 0,
+        sortOrder: idx + 1,
+      })),
     }
 
-    if (existingBudget) {
-      updateBudget(existingBudget.id, payload)
-      navigate(`/orcamentos/${existingBudget.id}`)
-    } else {
-      const created = addBudget(payload)
-      navigate(`/orcamentos/${created.id}`)
+    try {
+      const saved = editId
+        ? await updateBudgetMutation.mutateAsync({ id: editId, data: payload })
+        : await createBudgetMutation.mutateAsync(payload)
+
+      if (sendImmediately && !isSupervisor) {
+        try {
+          await transitionStatusMutation.mutateAsync({
+            id: saved.id,
+            data: { status: "sent" },
+          })
+          toast({ title: "Proposta salva e marcada como enviada!" })
+        } catch (sendError) {
+          toast({
+            variant: "destructive",
+            title: "Orçamento salvo como rascunho",
+            description: getApiErrorMessage(sendError),
+          })
+          if (
+            sendError instanceof ApiError &&
+            sendError.code === "signature_required"
+          ) {
+            navigate(`/orcamentos/${saved.id}`)
+            return
+          }
+        }
+      } else {
+        toast({ title: editId ? "Orçamento atualizado" : "Rascunho salvo" })
+      }
+
+      navigate(`/orcamentos/${saved.id}`)
+    } catch (err) {
+      const msg = getApiErrorMessage(err, "Erro ao salvar orçamento.")
+      setError(msg)
+      toast({
+        variant: "destructive",
+        title: "Falha ao salvar orçamento",
+        description: msg,
+      })
     }
   }
+
+  if (editId && isLoadingDetail) {
+    return (
+      <PageContainer className="max-w-5xl space-y-6 pb-16">
+        <Skeleton className="h-12 w-72" />
+        <Skeleton className="h-64 w-full rounded-xl" />
+        <Skeleton className="h-64 w-full rounded-xl" />
+      </PageContainer>
+    )
+  }
+
+  const isSubmitting =
+    createBudgetMutation.isPending ||
+    updateBudgetMutation.isPending ||
+    transitionStatusMutation.isPending
+  const clientAddresses = clientDetail?.addresses ?? []
 
   return (
     <div className="flex flex-col min-h-full bg-slate-50/60">
       <PageContainer className="flex-1 max-w-5xl space-y-6 pb-6">
-        {/* Top Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-slate-200 pb-5">
-          <div className="flex items-center gap-3">
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              onClick={() => goBack("/orcamentos")}
-              className="h-9 w-9 text-slate-600 hover:text-slate-900 border-slate-300"
-              title="Voltar para a página anterior"
-            >
-              <ArrowLeft className="h-4 w-4" />
-            </Button>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-                  {existingBudget
-                    ? `Editar Orçamento ${existingBudget.code}`
-                    : "Novo Orçamento Comercial"}
-                </h1>
-                {existingBudget && (
-                  <Badge className="text-[10px] font-bold bg-blue-600 text-white">
-                    Modo de Edição
-                  </Badge>
-                )}
-              </div>
-              <p className="text-xs text-slate-500 mt-0.5">
+        <div className="flex items-center gap-3 border-b border-slate-200 pb-5">
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            onClick={() => goBack("/orcamentos")}
+            className="h-9 w-9 text-slate-600 hover:text-slate-900 border-slate-300"
+          >
+            <ArrowLeft className="h-4 w-4" />
+          </Button>
+          <div>
+            <div className="flex items-center gap-2">
+              <h1 className="text-2xl font-bold tracking-tight text-slate-900">
                 {existingBudget
-                  ? "Altere itens, prazos ou condições comerciais antes de enviar a proposta ao cliente."
-                  : "Monte composições de Mão de Obra, Materiais e Terceiros para gerar uma proposta timbrada profissional."}
-              </p>
+                  ? `Editar Orçamento ${existingBudget.code}`
+                  : "Novo Orçamento Comercial"}
+              </h1>
+              {existingBudget && (
+                <Badge className="text-[10px] font-bold bg-blue-600 text-white">
+                  Modo de Edição
+                </Badge>
+              )}
             </div>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Composições de mão de obra, materiais e terceiros com cálculo de
+              BDI, descontos e aprovação por link público.
+            </p>
           </div>
         </div>
 
@@ -376,7 +520,7 @@ export function BudgetFormPage() {
           </div>
         )}
 
-        {/* BLOCO 1: Identificação da Obra & Destinatário */}
+        {/* Bloco 1: Identificação */}
         <Card className="border-slate-200/90 shadow-2xs bg-white">
           <CardHeader className="p-5 pb-3 border-b border-slate-100">
             <CardTitle className="text-sm font-bold text-slate-900 flex items-center gap-2">
@@ -388,20 +532,20 @@ export function BudgetFormPage() {
           </CardHeader>
           <CardContent className="p-5 space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-4">
-              {/* Título da Proposta (8 cols) */}
               <div className="sm:col-span-8 space-y-1.5">
                 <label className="text-xs font-semibold text-slate-700">
-                  Título da Proposta / Obra <span className="text-rose-500">*</span>
+                  Título da Proposta / Obra{" "}
+                  <span className="text-rose-500">*</span>
                 </label>
                 <Input
                   placeholder="Ex: Bancadas Cozinha & Lavabos - Casa 14"
                   value={title}
+                  disabled={isSubmitting}
                   onChange={(e) => setTitle(e.target.value)}
                   className="bg-white"
                 />
               </div>
 
-              {/* Validade da Proposta (4 cols) */}
               <div className="sm:col-span-4 space-y-1.5">
                 <label className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
                   <Calendar className="h-3.5 w-3.5 text-slate-400" />
@@ -410,6 +554,7 @@ export function BudgetFormPage() {
                 <Input
                   type="date"
                   value={validUntil}
+                  disabled={isSubmitting}
                   onChange={(e) => setValidUntil(e.target.value)}
                   className="bg-white"
                 />
@@ -417,73 +562,97 @@ export function BudgetFormPage() {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 pt-1">
-              <div className="sm:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
-                    <Building2 className="h-3.5 w-3.5 text-slate-400" />
-                    Cliente (CRM) <span className="text-rose-500">*</span>
-                  </label>
-                  <Select
-                    value={clientId}
-                    onChange={(e) => setClientId(e.target.value)}
-                    className="h-9 text-xs bg-white"
-                  >
-                    <option value="" disabled>
-                      Selecione o cliente...
+              <div className="sm:col-span-6 space-y-1.5">
+                <label className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
+                  <Building2 className="h-3.5 w-3.5 text-slate-400" />
+                  Cliente (CRM) <span className="text-rose-500">*</span>
+                </label>
+                <Select
+                  value={clientId}
+                  disabled={isSubmitting}
+                  onChange={(e) => {
+                    setClientId(e.target.value)
+                    setClientAddressId("")
+                  }}
+                  className="h-9 text-xs bg-white"
+                >
+                  <option value="">Selecione o cliente...</option>
+                  {clients.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                      {c.companyName ? ` (${c.companyName})` : ""}
                     </option>
-                    {clients.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </Select>
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-slate-700">
-                    Tipo de Orçamento
-                  </label>
-                  <Select
-                    value={budgetType}
-                    onChange={(e) => {
-                      const next = e.target.value as BudgetType
-                      setBudgetType(next)
-                      if (next === "base" && !preselectedProjectId) {
-                        setProjectId("")
-                      }
-                    }}
-                    className="h-9 text-xs bg-white"
-                  >
-                    <option value="base">Orçamento Base (Nova Obra)</option>
-                    <option value="additive">Aditivo de Obra Existente</option>
-                  </Select>
-                </div>
+                  ))}
+                </Select>
               </div>
 
-              <div className="sm:col-span-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-slate-700">
-                    Prazo de Execução
-                  </label>
-                  <Input
-                    value={executionDeadline}
-                    onChange={(e) => setExecutionDeadline(e.target.value)}
-                    placeholder="Ex: 10 dias úteis"
-                    className="h-9 text-xs bg-white"
-                  />
-                </div>
+              <div className="sm:col-span-3 space-y-1.5">
+                <label className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
+                  <MapPin className="h-3.5 w-3.5 text-slate-400" />
+                  Endereço da Obra
+                </label>
+                <Select
+                  value={clientAddressId}
+                  disabled={isSubmitting || clientAddresses.length === 0}
+                  onChange={(e) => setClientAddressId(e.target.value)}
+                  className="h-9 text-xs bg-white"
+                >
+                  <option value="">Endereço principal / padrão</option>
+                  {clientAddresses.map((addr) => (
+                    <option key={addr.id} value={addr.id}>
+                      {addr.label || `${addr.street || ""} - ${addr.city}`}
+                    </option>
+                  ))}
+                </Select>
+              </div>
 
-                <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-slate-700">
-                    Pagamento
-                  </label>
-                  <Input
-                    value={paymentTerms}
-                    onChange={(e) => setPaymentTerms(e.target.value)}
-                    placeholder="Ex: 50% + 50%"
-                    className="h-9 text-xs bg-white"
-                  />
-                </div>
+              <div className="sm:col-span-3 space-y-1.5">
+                <label className="text-xs font-semibold text-slate-700">
+                  Tipo de Orçamento
+                </label>
+                <Select
+                  value={budgetType}
+                  disabled={isSubmitting}
+                  onChange={(e) => {
+                    const next = e.target.value as BudgetType
+                    setBudgetType(next)
+                    if (next === "base" && !preselectedProjectId) {
+                      setProjectId("")
+                    }
+                  }}
+                  className="h-9 text-xs bg-white"
+                >
+                  <option value="base">Base (Nova Obra)</option>
+                  <option value="additive">Aditivo de Obra</option>
+                </Select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-slate-700">
+                  Prazo de Execução
+                </label>
+                <Input
+                  value={executionDeadline}
+                  disabled={isSubmitting}
+                  onChange={(e) => setExecutionDeadline(e.target.value)}
+                  placeholder="Ex: 10 dias úteis"
+                  className="h-9 text-xs bg-white"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-slate-700">
+                  Forma de Pagamento
+                </label>
+                <Input
+                  value={paymentTerms}
+                  disabled={isSubmitting}
+                  onChange={(e) => setPaymentTerms(e.target.value)}
+                  placeholder="Ex: 50% na aprovação + 50% na entrega"
+                  className="h-9 text-xs bg-white"
+                />
               </div>
             </div>
 
@@ -491,302 +660,295 @@ export function BudgetFormPage() {
               <div className="p-3.5 rounded-xl border border-amber-200 bg-amber-50/50 space-y-1.5">
                 <label className="text-xs font-bold text-amber-950 flex items-center gap-1.5">
                   <FolderKanban className="h-4 w-4 text-amber-600" />
-                  Projeto Vinculado ao Aditivo <span className="text-rose-500">*</span>
+                  Projeto Vinculado ao Aditivo{" "}
+                  <span className="text-rose-500">*</span>
                 </label>
                 <Select
                   value={projectId}
+                  disabled={isSubmitting}
                   onChange={(e) => handleSelectProject(e.target.value)}
                   className="h-9 text-xs bg-white"
                 >
                   <option value="">
                     Selecione a obra que receberá este aditivo...
                   </option>
-                  {tenantProjects.map((p) => (
+                  {projects.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.title}
+                      {p.code} — {p.title}
                     </option>
                   ))}
                 </Select>
-                <p className="text-[11px] text-amber-900/80">
-                  Quando aprovado, os itens e valor deste aditivo serão somados automaticamente ao escopo e valor contratado da obra.
-                </p>
               </div>
             )}
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-slate-700">
+                Resumo / Escopo Geral da Proposta (Opcional)
+              </label>
+              <Input
+                value={description}
+                disabled={isSubmitting}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Breve resumo exibido para o cliente..."
+                className="h-9 text-xs bg-white"
+              />
+            </div>
           </CardContent>
         </Card>
 
-        {/* BLOCO 2: Serviços, Materiais & Composições */}
+        {/* Bloco 2: Itens */}
         <Card className="border-slate-200/90 shadow-2xs bg-white">
           <CardHeader className="p-5 pb-3 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <CardTitle className="text-sm font-bold text-slate-900 flex items-center gap-2">
               <span className="flex h-5 w-5 items-center justify-center rounded-full bg-slate-900 text-white text-[10px]">
                 2
               </span>
-              Serviços, Materiais &amp; Composições ({items.length})
+              Composições do Orçamento ({items.length})
             </CardTitle>
-
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap gap-2">
               <Button
                 type="button"
                 variant="outline"
+                size="sm"
+                disabled={isSubmitting}
                 onClick={() => handleAddCustomItem("labor")}
-                className="gap-1.5 border-dashed border-amber-400 text-amber-900 bg-amber-50/60 hover:bg-amber-100 text-xs font-semibold h-9 px-3"
+                className="h-8 text-xs gap-1"
               >
-                <Plus className="h-3.5 w-3.5 text-amber-600" />
-                + Item Manual
+                <Plus className="h-3.5 w-3.5" />
+                Item Manual
               </Button>
               <Button
                 type="button"
+                size="sm"
+                disabled={isSubmitting}
                 onClick={() => setIsPickerOpen(true)}
-                className="gap-2 bg-slate-900 text-white hover:bg-slate-800 text-xs font-semibold h-9 px-3.5 shadow-sm"
+                className="h-8 text-xs bg-slate-900 text-white hover:bg-slate-800 gap-1.5"
               >
-                <Plus className="h-4 w-4 text-amber-400" />
-                Adicionar do Catálogo
+                <Wrench className="h-3.5 w-3.5 text-amber-400" />
+                Selecionar do Catálogo
               </Button>
             </div>
           </CardHeader>
-
-          <CardContent className="p-5 space-y-3">
+          <CardContent className="p-5">
             {items.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-slate-300 p-8 text-center bg-slate-50/50 space-y-3">
-                <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-amber-50 text-amber-600 border border-amber-200 mx-auto">
-                  <Ruler className="h-6 w-6" />
-                </div>
-                <div>
-                  <h4 className="text-sm font-bold text-slate-800">
-                    Nenhum item adicionado ainda
-                  </h4>
-                  <p className="text-xs text-slate-500 max-w-sm mx-auto mt-1">
-                    Clique em &ldquo;+ Adicionar do Catálogo&rdquo; para selecionar serviços, materiais e diárias padronizadas ou lance um item manualmente.
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center justify-center gap-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => setIsPickerOpen(true)}
-                    className="text-xs border-slate-300 text-slate-800 hover:bg-slate-100 gap-1.5"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    Selecionar do Catálogo
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => handleAddCustomItem("labor")}
-                    className="text-xs border-dashed border-amber-400 text-amber-900 bg-amber-50/50 hover:bg-amber-100 gap-1.5"
-                  >
-                    <Plus className="h-3.5 w-3.5 text-amber-600" />
-                    + Item Manual
-                  </Button>
-                </div>
+              <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/70 p-8 text-center space-y-3">
+                <Ruler className="h-8 w-8 text-slate-400 mx-auto" />
+                <p className="text-xs text-slate-600">
+                  Nenhum item adicionado ainda. Use o catálogo do workspace ou
+                  adicione itens manuais.
+                </p>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => setIsPickerOpen(true)}
+                  className="bg-slate-900 text-white hover:bg-slate-800 text-xs"
+                >
+                  Abrir Catálogo de Serviços
+                </Button>
               </div>
             ) : (
-              <div className="space-y-3">
+              <div className="space-y-4">
                 {items.map((item, idx) => {
-                  const badgeInfo = CATALOG_ITEM_TYPE_BADGES[item.itemType]
-                  const normalizedUnit = normalizeMeasurementUnit(item.unit)
-                  const hasCustomUnit = !MEASUREMENT_UNIT_OPTIONS.some(
-                    (o) => o.value === normalizedUnit
+                  const typeBadge = CATALOG_ITEM_TYPE_BADGES[item.itemType]
+                  const lineSub = Math.max(
+                    0,
+                    (Number(item.quantity) || 0) *
+                      (Number(item.unitSalePrice) || 0) -
+                      (Number(item.discountAmount) || 0)
                   )
 
                   return (
                     <div
-                      key={item.id}
-                      className="rounded-xl border border-slate-200/90 bg-white p-4 sm:p-5 shadow-xs space-y-4 relative group hover:border-slate-300 transition-colors"
+                      key={item.localId}
+                      className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 space-y-3"
                     >
-                      {/* Cabeçalho do Item */}
-                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
-                        <div className="flex flex-wrap items-center gap-2 min-w-0">
-                          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-900 text-[11px] font-bold text-white">
-                            {idx + 1}
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono text-xs font-bold text-slate-500">
+                            #{idx + 1}
                           </span>
-                          <h4 className="font-bold text-slate-900 text-sm truncate max-w-xs sm:max-w-md">
-                            {item.description.trim() || "Novo Item do Orçamento"}
-                          </h4>
                           <Badge
                             variant="outline"
-                            className={`text-[10px] font-semibold shrink-0 ${badgeInfo.className}`}
+                            className={`${typeBadge.className} text-[10px] font-semibold`}
                           >
-                            {badgeInfo.label}
-                          </Badge>
-                          <Badge
-                            variant="outline"
-                            className="text-[10px] bg-slate-50 text-slate-600 border-slate-200 uppercase font-semibold shrink-0"
-                          >
-                            {normalizedUnit}
+                            {typeBadge.label}
                           </Badge>
                         </div>
 
-                        <div className="flex items-center gap-2">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          disabled={isSubmitting}
+                          onClick={() => handleRemoveItem(item.localId)}
+                          className="h-7 text-xs text-rose-600 hover:bg-rose-50 gap-1"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          Remover
+                        </Button>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                        <div className="sm:col-span-3 space-y-1">
+                          <label className="text-[11px] font-semibold text-slate-600">
+                            Tipo
+                          </label>
                           <Select
                             value={item.itemType}
+                            disabled={isSubmitting}
                             onChange={(e) =>
-                              handleUpdateItem(
-                                item.id,
-                                "itemType",
-                                e.target.value as CatalogItemType
-                              )
+                              handleUpdateItem(item.localId, {
+                                itemType: e.target.value as CatalogItemType,
+                              })
                             }
-                            className="h-8 text-[11px] font-semibold bg-white w-44"
+                            className="h-9 text-xs bg-white"
                           >
                             <option value="labor">Mão de Obra</option>
-                            <option value="material">Material / Insumo</option>
-                            <option value="subcontract">Ajudante / Terceiro</option>
+                            <option value="material">Material</option>
+                            <option value="subcontract">Terceiros</option>
                           </Select>
+                        </div>
 
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => handleRemoveItem(item.id)}
-                            className="h-8 w-8 p-0 text-slate-400 hover:text-rose-600 hover:bg-rose-50"
-                            title="Remover item"
+                        <div className="sm:col-span-3 space-y-1">
+                          <label className="text-[11px] font-semibold text-slate-600">
+                            Ambiente / Local
+                          </label>
+                          <Input
+                            placeholder="Ex: Cozinha, Banheiro"
+                            value={item.environment}
+                            disabled={isSubmitting}
+                            onChange={(e) =>
+                              handleUpdateItem(item.localId, {
+                                environment: e.target.value,
+                              })
+                            }
+                            className="h-9 text-xs bg-white"
+                          />
+                        </div>
+
+                        <div className="sm:col-span-6 space-y-1">
+                          <label className="text-[11px] font-semibold text-slate-600">
+                            Descrição / Item{" "}
+                            <span className="text-rose-500">*</span>
+                          </label>
+                          <Input
+                            placeholder="Ex: Assentamento Porcelanato"
+                            value={item.itemName}
+                            disabled={isSubmitting}
+                            onChange={(e) =>
+                              handleUpdateItem(item.localId, {
+                                itemName: e.target.value,
+                              })
+                            }
+                            className="h-9 text-xs bg-white"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 sm:grid-cols-12 gap-3 items-end">
+                        <div className="col-span-1 sm:col-span-2 space-y-1">
+                          <label className="text-[11px] font-semibold text-slate-600">
+                            Unidade
+                          </label>
+                          <Select
+                            value={item.unitId || ""}
+                            disabled={isSubmitting}
+                            onChange={(e) => {
+                              const u = units.find(
+                                (x) => x.id === e.target.value
+                              )
+                              handleUpdateItem(item.localId, {
+                                unitId: e.target.value || null,
+                                unitCode: u?.code || item.unitCode,
+                              })
+                            }}
+                            className="h-9 text-xs bg-white"
                           >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
+                            {units.map((u) => (
+                              <option key={u.id} value={u.id}>
+                                {u.symbol}
+                              </option>
+                            ))}
+                          </Select>
                         </div>
-                      </div>
 
-                      {/* ZONA 1: O que será feito e onde */}
-                      <div className="grid grid-cols-1 sm:grid-cols-12 gap-4">
-                        <div className="sm:col-span-7 space-y-1.5">
-                          <label className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
-                            <Wrench className="h-3.5 w-3.5 text-slate-400 shrink-0" />
-                            <span>
-                              Qual é o Serviço, Material ou Diária?{" "}
-                              <span className="text-rose-500">*</span>
-                            </span>
+                        <div className="col-span-1 sm:col-span-2 space-y-1">
+                          <label className="text-[11px] font-semibold text-slate-600">
+                            Quantidade
                           </label>
                           <Input
-                            placeholder={
-                              item.itemType === "material"
-                                ? "Ex: Argamassa AC3 Branca, Selante PU..."
-                                : item.itemType === "subcontract"
-                                ? "Ex: Diária de Ajudante, Frete / Içamento..."
-                                : "Ex: Assentamento de Mármore, Corte 45°..."
-                            }
-                            value={item.description}
+                            type="number"
+                            step="0.01"
+                            min="0.01"
+                            value={item.quantity === 0 ? "" : item.quantity}
+                            disabled={isSubmitting}
                             onChange={(e) =>
-                              handleUpdateItem(
-                                item.id,
-                                "description",
-                                e.target.value
-                              )
+                              handleUpdateItem(item.localId, {
+                                quantity: parseFloat(e.target.value) || 0,
+                              })
                             }
-                            className="h-10 text-xs bg-white"
+                            className="h-9 text-xs font-mono bg-white"
                           />
                         </div>
 
-                        <div className="sm:col-span-5 space-y-1.5">
-                          <label className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
-                            <MapPin className="h-3.5 w-3.5 text-slate-400 shrink-0" />
-                            <span>Ambiente / Local de Aplicação (Opcional)</span>
+                        <div className="col-span-1 sm:col-span-3 space-y-1">
+                          <label className="text-[11px] font-semibold text-slate-600">
+                            Preço Venda (R$)
                           </label>
                           <Input
-                            placeholder="Ex: Cozinha Gourmet, Banheiro Suíte, Geral..."
-                            value={item.environment || ""}
-                            onChange={(e) =>
-                              handleUpdateItem(
-                                item.id,
-                                "environment",
-                                e.target.value
-                              )
+                            type="number"
+                            step="0.01"
+                            min="0"
+                            value={
+                              item.unitSalePrice === 0 ? "" : item.unitSalePrice
                             }
-                            className="h-10 text-xs bg-white"
+                            disabled={isSubmitting}
+                            onChange={(e) =>
+                              handleUpdateItem(item.localId, {
+                                unitSalePrice: parseFloat(e.target.value) || 0,
+                              })
+                            }
+                            className="h-9 text-xs font-mono bg-white"
                           />
                         </div>
-                      </div>
 
-                      {/* ZONA 2: Cálculo de Quantidade e Preço */}
-                      <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3.5 sm:p-4">
-                        <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-end">
-                          <div className="sm:col-span-3 space-y-1.5">
-                            <label className="text-xs font-semibold text-slate-700 block">
-                              Unidade de Medida
+                        {!isSupervisor && (
+                          <div className="col-span-1 sm:col-span-2 space-y-1">
+                            <label className="text-[11px] font-semibold text-slate-600">
+                              Custo Unit. (R$)
                             </label>
-                            <Select
-                              value={normalizedUnit}
-                              onChange={(e) =>
-                                handleUpdateItem(item.id, "unit", e.target.value)
+                            <Input
+                              type="number"
+                              step="0.01"
+                              min="0"
+                              value={
+                                item.unitCostPrice === 0
+                                  ? ""
+                                  : item.unitCostPrice
                               }
-                              className="h-10 text-xs bg-white"
-                            >
-                              {MEASUREMENT_UNIT_OPTIONS.map((opt) => (
-                                <option key={opt.key} value={opt.value}>
-                                  {opt.label}
-                                </option>
-                              ))}
-                              {hasCustomUnit && (
-                                <option value={normalizedUnit}>
-                                  {normalizedUnit}
-                                </option>
-                              )}
-                            </Select>
+                              disabled={isSubmitting}
+                              onChange={(e) =>
+                                handleUpdateItem(item.localId, {
+                                  unitCostPrice:
+                                    parseFloat(e.target.value) || 0,
+                                })
+                              }
+                              className="h-9 text-xs font-mono bg-white"
+                            />
                           </div>
+                        )}
 
-                          <div className="sm:col-span-3 space-y-1.5">
-                            <label className="text-xs font-semibold text-slate-700 block">
-                              Quantidade / Metragem
-                            </label>
-                            <div className="relative">
-                              <Input
-                                type="number"
-                                step="0.01"
-                                min="0.01"
-                                placeholder="0,00"
-                                value={item.quantity === 0 ? "" : item.quantity}
-                                onChange={(e) =>
-                                  handleUpdateItem(
-                                    item.id,
-                                    "quantity",
-                                    parseFloat(e.target.value) || 0
-                                  )
-                                }
-                                className="h-10 text-xs font-mono font-semibold text-slate-900 pr-16 bg-white"
-                              />
-                              <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-600">
-                                {normalizedUnit}
-                              </span>
-                            </div>
-                          </div>
-
-                          <div className="sm:col-span-3 space-y-1.5">
-                            <label className="text-xs font-semibold text-slate-700 block">
-                              Valor por {normalizedUnit}
-                            </label>
-                            <div className="relative">
-                              <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">
-                                R$
-                              </span>
-                              <Input
-                                type="number"
-                                step="0.01"
-                                min="0"
-                                placeholder="0,00"
-                                value={item.unitPrice === 0 ? "" : item.unitPrice}
-                                onChange={(e) =>
-                                  handleUpdateItem(
-                                    item.id,
-                                    "unitPrice",
-                                    parseFloat(e.target.value) || 0
-                                  )
-                                }
-                                className="h-10 text-xs font-mono font-semibold text-slate-900 pl-9 bg-white"
-                              />
-                            </div>
-                          </div>
-
-                          <div className="sm:col-span-3 space-y-1.5">
-                            <label className="text-xs font-bold text-slate-600 block text-right sm:text-left">
-                              Valor Total do Item
-                            </label>
-                            <div className="flex h-10 items-center justify-between rounded-lg bg-white border border-slate-200 px-3 font-mono font-black text-sm text-slate-900 shadow-2xs">
-                              <span className="text-xs font-bold text-slate-400">
-                                =
-                              </span>
-                              <span>{formatCurrency(item.subtotal)}</span>
-                            </div>
+                        <div
+                          className={`col-span-2 ${
+                            isSupervisor ? "sm:col-span-5" : "sm:col-span-3"
+                          } space-y-1`}
+                        >
+                          <label className="text-[11px] font-bold text-slate-600 block">
+                            Subtotal
+                          </label>
+                          <div className="flex h-9 items-center justify-between rounded-lg bg-white border border-slate-200 px-3 font-mono font-bold text-xs text-slate-900">
+                            <span className="text-slate-400">=</span>
+                            <span>{formatCurrency(lineSub)}</span>
                           </div>
                         </div>
                       </div>
@@ -798,50 +960,116 @@ export function BudgetFormPage() {
           </CardContent>
         </Card>
 
-        {/* BLOCO 3: Termos, Garantias & Condições Comerciais */}
+        {/* Bloco 3: BDI, Descontos, Acréscimos & Termos */}
         <Card className="border-slate-200/90 shadow-2xs bg-white">
           <CardHeader className="p-5 pb-3 border-b border-slate-100">
             <CardTitle className="text-sm font-bold text-slate-900 flex items-center gap-2">
               <span className="flex h-5 w-5 items-center justify-center rounded-full bg-slate-900 text-white text-[10px]">
                 3
               </span>
-              Termos, Garantias &amp; Observações Comerciais
+              Ajustes Financeiros (BDI/Descontos) &amp; Termos Gerais
             </CardTitle>
           </CardHeader>
-          <CardContent className="p-5 space-y-2">
-            <Textarea
-              rows={4}
-              value={termsAndConditions}
-              onChange={(e) => setTermsAndConditions(e.target.value)}
-              placeholder="Informe observações técnicas, prazos de garantia e condições gerais..."
-              className="text-xs leading-relaxed"
-            />
+          <CardContent className="p-5 space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-700">
+                  Desconto Global (R$)
+                </label>
+                <Input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={discountAmount}
+                  disabled={isSubmitting}
+                  onChange={(e) => setDiscountAmount(e.target.value)}
+                  className="h-9 text-xs font-mono"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-700">
+                  BDI / Taxa Administrativa (%)
+                </label>
+                <Input
+                  type="number"
+                  step="0.1"
+                  min="0"
+                  value={bdiPercentage}
+                  disabled={isSubmitting}
+                  onChange={(e) => setBdiPercentage(e.target.value)}
+                  className="h-9 text-xs font-mono"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-700">
+                  Acréscimo / Mobilização (R$)
+                </label>
+                <Input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={surchargeAmount}
+                  disabled={isSubmitting}
+                  onChange={(e) => setSurchargeAmount(e.target.value)}
+                  className="h-9 text-xs font-mono"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-slate-700">
+                Termos, Garantias &amp; Condições Comerciais
+              </label>
+              <Textarea
+                rows={4}
+                value={termsAndConditions}
+                disabled={isSubmitting}
+                onChange={(e) => setTermsAndConditions(e.target.value)}
+                placeholder="Informe observações técnicas, prazos de garantia e condições gerais..."
+                className="text-xs leading-relaxed"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-slate-700">
+                Observações Internas (não exibidas ao cliente)
+              </label>
+              <Input
+                value={internalNotes}
+                disabled={isSubmitting}
+                onChange={(e) => setInternalNotes(e.target.value)}
+                placeholder="Anotações internas para engenharia ou diretoria..."
+                className="h-9 text-xs"
+              />
+            </div>
           </CardContent>
         </Card>
       </PageContainer>
 
-      {/* BLOCO 4: Barra Fixa de Resumo e Fechamento (Idêntica à Tela de Medição) */}
       <SummaryFooter
-        servicesTotal={totals.totalAmount}
+        servicesTotal={totals.subtotal}
         laborTotal={totals.laborTotal}
         materialTotal={totals.materialTotal}
         subcontractTotal={totals.subcontractTotal}
         showCostsTotal={false}
         grandTotal={totals.totalAmount}
         totalLabel="VALOR TOTAL DO ORÇAMENTO:"
-        finalizeLabel="Finalizar e Enviar"
+        finalizeLabel="Salvar e Enviar Proposta"
         hideFinalize={isSupervisor}
+        canSaveDraft={canSubmit}
+        canFinalize={canSubmit}
         isSubmitting={isSubmitting}
-        onSaveDraft={() => handleSave("draft")}
-        onFinalize={() => handleSave("sent")}
+        onSaveDraft={() => void handleSave(false)}
+        onFinalize={() => void handleSave(true)}
       />
 
-      {/* Modal Seletor do Catálogo Unificado */}
       <CatalogServicePickerModal
         open={isPickerOpen}
         onOpenChange={setIsPickerOpen}
         title="Selecionar Item do Catálogo"
-        description="Navegue entre Mão de Obra, Materiais e Terceiros para montar a composição deste orçamento."
+        description="Navegue entre Mão de Obra, Materiais e Terceiros para montar este orçamento."
         items={pickerItems}
         onSelect={handleSelectPickerItem}
         footerAction={{

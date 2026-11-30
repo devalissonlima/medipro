@@ -1,310 +1,290 @@
-import { useState, useMemo, useEffect } from "react"
-import { useNavigate } from "react-router-dom"
+import { useMemo, useState } from "react"
+import { useToast } from "@/components/ui/use-toast"
+import { useMeasurementsList } from "@/hooks/api/useMeasurements"
+import {
+  useAssignProjectFolder,
+  useCreateProjectFolder,
+  useDeleteProjectFolder,
+  useProjectFolders,
+  useProjectsList,
+  useUpdateProjectFolder,
+} from "@/hooks/api/useProjects"
+import { useRecentAccesses } from "@/hooks/api/useTenancy"
+import { getApiErrorMessage } from "@/lib/fetchApi"
 import { useAuthStore } from "@/stores/authStore"
-import { useProjectsStore } from "@/stores/projectsStore"
-import { useMeasurementsStore } from "@/stores/measurementsStore"
-import { useClientsStore } from "@/stores/clientsStore"
-import { useRecentAccessStore } from "@/stores/recentAccessStore"
-import type { Project, ProjectStatus, ProjectFolder } from "@/types/project"
+import type { ProjectStatus } from "@/types/project"
+import {
+  mapProjectFolderToView,
+  mapProjectListItemToView,
+  type ProjectFolderColor,
+  type ProjectFolderView,
+  type ProjectView,
+} from "@/utils/projectMappers"
 
-export interface EnrichedProject extends Project {
-  resolvedClientName: string
-  folderName?: string
-  measurementsCount: number
-  pendingMeasurementsCount: number
-  activeMembersCount: number
-}
-
-export interface EnrichedFolder extends ProjectFolder {
-  projectsCount: number
-}
-
-export function useProjects(routeFolderId?: string | null) {
-  const navigate = useNavigate()
+export function useProjects(initialFolderId: string | null = null) {
+  const { toast } = useToast()
   const user = useAuthStore((state) => state.user)
-  const {
-    projects,
-    members,
-    folders,
-    addProject,
-    updateProjectStatus,
-    createFolder: storeCreateFolder,
-    renameFolder: storeRenameFolder,
-    deleteFolder: storeDeleteFolder,
-    moveProjectToFolder,
-    ensureSeedData,
-  } = useProjectsStore()
-  const { measurements } = useMeasurementsStore()
-  const { clients } = useClientsStore()
-  const { recentProjectsByUser } = useRecentAccessStore()
-
-  useEffect(() => {
-    ensureSeedData()
-  }, [ensureSeedData])
+  const activeTenantId = useAuthStore((state) => state.activeTenantId) || ""
 
   const [searchQuery, setSearchQuery] = useState("")
   const [statusFilter, setStatusFilter] = useState<ProjectStatus | "all">("all")
-  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
-
-  const selectedFolderId = routeFolderId || null
-
-  const canCreateProject =
-    user?.role === "MANAGER" || user?.role === "SOLO" || user?.role === "MASTER"
-
-  const canManageFolders =
-    user?.role === "MANAGER" || user?.role === "SOLO" || user?.role === "MASTER"
-
-  // Projetos visíveis conforme tenantId e role
-  const accessibleProjects = useMemo(() => {
-    if (!user) return []
-
-    const tenantProjects = projects.filter((p) => p.tenantId === user.tenantId)
-
-    if (user.role === "PROJECT_SUPERVISOR" || user.role === "MEMBER") {
-      const userEmailNormalized = user.email?.trim().toLowerCase()
-      const userNameNormalized = user.name?.trim().toLowerCase()
-
-      const linkedProjectIds = new Set(
-        members
-          .filter(
-            (m) =>
-              (m.userId === user.id ||
-                (userEmailNormalized &&
-                  m.userEmail?.trim().toLowerCase() === userEmailNormalized) ||
-                (userNameNormalized &&
-                  m.userName?.trim().toLowerCase() === userNameNormalized)) &&
-              m.status === "active"
-          )
-          .map((m) => m.projectId)
-      )
-      return tenantProjects.filter((p) => linkedProjectIds.has(p.id))
-    }
-
-    return tenantProjects
-  }, [projects, members, user])
-
-  // Pastas do tenant atual enriquecidas com quantidade de projetos acessíveis
-  const tenantFolders = useMemo<EnrichedFolder[]>(() => {
-    if (!user) return []
-    const allTenantFolders = (folders || []).filter(
-      (f) => f.tenantId === user.tenantId
-    )
-
-    const enriched = allTenantFolders.map((folder) => {
-      const count = accessibleProjects.filter(
-        (p) => p.folderId === folder.id
-      ).length
-      return {
-        ...folder,
-        projectsCount: count,
-      }
-    })
-
-    if (!canManageFolders) {
-      return enriched.filter((f) => f.projectsCount > 0)
-    }
-
-    return enriched
-  }, [folders, user, accessibleProjects, canManageFolders])
-
-  const selectedFolder = useMemo(
-    () => tenantFolders.find((f) => f.id === selectedFolderId) || null,
-    [tenantFolders, selectedFolderId]
+  const [selectedFolderId, setSelectedFolderId] = useState<string | null>(
+    initialFolderId
   )
 
-  // Verifica se routeFolderId na verdade é o ID de um projeto (para redirect retrocompatível)
-  const matchedDirectProject = useMemo(() => {
-    if (!selectedFolderId || selectedFolder) return null
-    return accessibleProjects.find((p) => p.id === selectedFolderId) || null
-  }, [selectedFolderId, selectedFolder, accessibleProjects])
+  const { data: projectsPage, isLoading: isLoadingProjects } = useProjectsList({
+    page: 1,
+    pageSize: 100,
+  })
+  const { data: foldersData = [], isLoading: isLoadingFolders } =
+    useProjectFolders()
+  const { data: measurementsPage } = useMeasurementsList({
+    page: 1,
+    pageSize: 100,
+  })
+  const { data: recentAccesses = [] } = useRecentAccesses({
+    entityType: "project",
+    limit: 10,
+  })
 
-  const setSelectedFolderId = (folderId: string | null) => {
-    if (folderId) {
-      navigate(`/projetos/${folderId}`)
-    } else {
-      navigate("/projetos")
+  const createFolderMutation = useCreateProjectFolder()
+  const updateFolderMutation = useUpdateProjectFolder()
+  const deleteFolderMutation = useDeleteProjectFolder()
+  const assignProjectFolderMutation = useAssignProjectFolder()
+
+  const isSolo = user?.role === "SOLO"
+  const isMember = user?.role === "MEMBER"
+  const isSupervisor = user?.role === "PROJECT_SUPERVISOR"
+  const canManageProjects =
+    user?.role === "MANAGER" ||
+    user?.role === "SOLO" ||
+    user?.role === "MASTER"
+  const canManageFolders = Boolean(user)
+  const canViewCommercial = canManageProjects
+
+  const measurementsCountByProject = useMemo(() => {
+    const counts: Record<string, number> = {}
+    for (const m of measurementsPage?.items ?? []) {
+      if (m.projectId) {
+        counts[m.projectId] = (counts[m.projectId] || 0) + 1
+      }
     }
-  }
+    return counts
+  }, [measurementsPage?.items])
 
-  // Função auxiliar para enriquecer lista de projetos
-  const enrichProjectsList = useMemo(() => {
-    const isMember = user?.role === "MEMBER"
-    const userNameNormalized = user?.name?.trim().toLowerCase()
-    const folderMap = new Map(tenantFolders.map((f) => [f.id, f.name]))
+  const rawProjectItems = useMemo(
+    () => projectsPage?.items ?? [],
+    [projectsPage?.items]
+  )
 
-    return (list: Project[]): EnrichedProject[] =>
-      list.map((project) => {
-        const client = clients.find((c) => c.id === project.clientId)
-        const projectMeasurements = measurements.filter((m) => {
-          if (m.projectId !== project.id) return false
-          if (isMember) {
-            return (
-              m.collaboratorId === user?.id ||
-              (userNameNormalized &&
-                m.collaboratorName?.trim().toLowerCase() === userNameNormalized)
-            )
-          }
-          return true
-        })
-        const activeMembersCount = members.filter(
-          (m) => m.projectId === project.id && m.status === "active"
-        ).length
+  const visibleProjects = useMemo<ProjectView[]>(() => {
+    return rawProjectItems.map((item) =>
+      mapProjectListItemToView(
+        item,
+        measurementsCountByProject[item.id] || 0,
+        activeTenantId
+      )
+    )
+  }, [rawProjectItems, measurementsCountByProject, activeTenantId])
 
-        return {
-          ...project,
-          resolvedClientName:
-            project.clientName || client?.name || "Cliente não vinculado",
-          folderName: project.folderId
-            ? folderMap.get(project.folderId)
-            : undefined,
-          measurementsCount: projectMeasurements.length,
-          pendingMeasurementsCount: projectMeasurements.filter(
-            (m) => m.status === "pending"
-          ).length,
-          activeMembersCount,
-        }
-      })
-  }, [user, tenantFolders, clients, measurements, members])
+  const folders = useMemo<ProjectFolderView[]>(() => {
+    return foldersData.map((folder) =>
+      mapProjectFolderToView(folder, activeTenantId)
+    )
+  }, [foldersData, activeTenantId])
 
-  // Últimos 5 projetos acessados pelo usuário logado
-  const recentProjects = useMemo<EnrichedProject[]>(() => {
-    if (!user?.id) return []
-    const ids = recentProjectsByUser[user.id] || []
-    const found = ids
-      .map((id) => accessibleProjects.find((p) => p.id === id))
-      .filter((p): p is Project => Boolean(p))
-      .slice(0, 5)
-    return enrichProjectsList(found)
-  }, [user?.id, recentProjectsByUser, accessibleProjects, enrichProjectsList])
-
-  // Aplicar busca textual, filtro de status e contexto de pasta
   const filteredProjects = useMemo(() => {
-    const isSearching = searchQuery.trim() !== ""
+    const q = searchQuery.toLowerCase().trim()
 
-    return accessibleProjects.filter((project) => {
-      if (statusFilter !== "all" && project.status !== statusFilter) {
+    return visibleProjects.filter((p) => {
+      if (selectedFolderId !== null) {
+        if (selectedFolderId === "unassigned") {
+          if (p.folderId) return false
+        } else if (p.folderId !== selectedFolderId) {
+          return false
+        }
+      }
+
+      if (statusFilter !== "all" && p.status !== statusFilter) {
         return false
       }
 
-      if (isSearching) {
-        if (selectedFolderId && project.folderId !== selectedFolderId) {
+      if (q) {
+        const matchTitle = p.title.toLowerCase().includes(q)
+        const matchCode = (p.code || "").toLowerCase().includes(q)
+        const matchClient = (p.clientName || "").toLowerCase().includes(q)
+        const matchAddress = (p.address || "").toLowerCase().includes(q)
+        if (!matchTitle && !matchCode && !matchClient && !matchAddress) {
           return false
         }
-
-        const q = searchQuery.toLowerCase()
-        const clientName =
-          project.clientName ||
-          clients.find((c) => c.id === project.clientId)?.name ||
-          ""
-        const folderName =
-          tenantFolders.find((f) => f.id === project.folderId)?.name || ""
-
-        const matchesTitle = project.title.toLowerCase().includes(q)
-        const matchesClient = clientName.toLowerCase().includes(q)
-        const matchesFolder = folderName.toLowerCase().includes(q)
-        if (!matchesTitle && !matchesClient && !matchesFolder) return false
-        return true
       }
 
-      if (selectedFolderId) {
-        return project.folderId === selectedFolderId
+      return true
+    })
+  }, [visibleProjects, selectedFolderId, statusFilter, searchQuery])
+
+  const recentProjects = useMemo<ProjectView[]>(() => {
+    if (visibleProjects.length === 0) return []
+    const byId = new Map(visibleProjects.map((p) => [p.id, p]))
+    const ordered: ProjectView[] = []
+    for (const access of recentAccesses) {
+      if (access.entityType !== "project") continue
+      const match = byId.get(access.entityId)
+      if (match && !ordered.some((o) => o.id === match.id)) {
+        ordered.push(match)
       }
+      if (ordered.length >= 4) break
+    }
+    return ordered
+  }, [visibleProjects, recentAccesses])
 
-      return !project.folderId
-    })
-  }, [
-    accessibleProjects,
-    statusFilter,
-    searchQuery,
-    selectedFolderId,
-    clients,
-    tenantFolders,
-  ])
+  const statusCounts = useMemo(() => {
+    const counts: Record<string, number> = {
+      all: visibleProjects.length,
+      active: 0,
+      planning: 0,
+      paused: 0,
+      completed: 0,
+      cancelled: 0,
+    }
+    for (const p of visibleProjects) {
+      counts[p.status] = (counts[p.status] || 0) + 1
+    }
+    return counts
+  }, [visibleProjects])
 
-  const enrichedProjects = useMemo(
-    () => enrichProjectsList(filteredProjects),
-    [enrichProjectsList, filteredProjects]
-  )
+  const totalBudgetVolume = useMemo(() => {
+    if (!canViewCommercial) return 0
+    return visibleProjects.reduce(
+      (sum, p) => sum + (p.approvedBudgetTotal ?? 0),
+      0
+    )
+  }, [visibleProjects, canViewCommercial])
 
-  const handleCreateFolder = (name: string, color?: string) => {
-    if (!user || !name.trim()) return null
-    return storeCreateFolder({
-      name: name.trim(),
-      tenantId: user.tenantId,
-      color,
-    })
-  }
-
-  const handleRenameFolder = (
-    folderId: string,
-    newName: string,
-    color?: string
+  const handleCreateFolder = async (
+    name: string,
+    color: ProjectFolderColor
   ) => {
-    storeRenameFolder(folderId, newName, color)
-  }
-
-  const handleDeleteFolder = (folderId: string) => {
-    storeDeleteFolder(folderId)
-    if (selectedFolderId === folderId) {
-      navigate("/projetos", { replace: true })
+    try {
+      await createFolderMutation.mutateAsync({ name, color })
+      toast({
+        title: "Pasta criada",
+        description: `A pasta "${name}" foi adicionada.`,
+      })
+      return true
+    } catch (error) {
+      toast({
+        variant: "destructive",
+        title: "Erro ao criar pasta",
+        description: getApiErrorMessage(error),
+      })
+      return false
     }
   }
 
-  const createProject = (payload: {
-    title: string
-    clientId: string
-    folderId?: string | null
-    status: ProjectStatus
-    description?: string
-    address?: string
-    startDate?: string
-    endDate?: string
-  }): Project | null => {
-    if (!user) return null
-    const client = clients.find((c) => c.id === payload.clientId)
-    const planMaxMembers = user.role === "SOLO" ? 1 : 5
+  const handleUpdateFolder = async (
+    folderId: string,
+    name: string,
+    color: ProjectFolderColor
+  ) => {
+    try {
+      await updateFolderMutation.mutateAsync({
+        folderId,
+        data: { name, color },
+      })
+      toast({
+        title: "Pasta atualizada",
+        description: `A pasta "${name}" foi salva.`,
+      })
+      return true
+    } catch (error) {
+      toast({
+        variant: "destructive",
+        title: "Erro ao atualizar pasta",
+        description: getApiErrorMessage(error),
+      })
+      return false
+    }
+  }
 
-    return addProject({
-      tenantId: user.tenantId,
-      folderId: payload.folderId ?? selectedFolderId ?? null,
-      clientId: payload.clientId,
-      clientName: client?.name || "Cliente",
-      title: payload.title,
-      description: payload.description,
-      address: payload.address,
-      startDate: payload.startDate,
-      endDate: payload.endDate,
-      status: payload.status,
-      maxMembers: planMaxMembers,
-    })
+  const handleDeleteFolder = async (folderId: string) => {
+    try {
+      await deleteFolderMutation.mutateAsync(folderId)
+      if (selectedFolderId === folderId) {
+        setSelectedFolderId(null)
+      }
+      toast({
+        title: "Pasta excluída",
+        description: "Os projetos foram mantidos fora de pastas.",
+      })
+      return true
+    } catch (error) {
+      toast({
+        variant: "destructive",
+        title: "Erro ao excluir pasta",
+        description: getApiErrorMessage(error),
+      })
+      return false
+    }
+  }
+
+  const handleMoveProjectToFolder = async (
+    projectId: string,
+    folderId: string | null
+  ) => {
+    const raw = rawProjectItems.find((p) => p.id === projectId)
+    if (!raw) return false
+
+    try {
+      await assignProjectFolderMutation.mutateAsync({
+        id: raw.id,
+        folderId,
+      })
+      toast({
+        title: "Projeto movido",
+        description: folderId
+          ? "O projeto foi vinculado à sua pasta pessoal."
+          : "O projeto foi removido da pasta.",
+      })
+      return true
+    } catch (error) {
+      toast({
+        variant: "destructive",
+        title: "Erro ao mover projeto",
+        description: getApiErrorMessage(error),
+      })
+      return false
+    }
   }
 
   return {
-    projects: enrichedProjects,
+    visibleProjects,
+    filteredProjects,
     recentProjects,
-    folders: tenantFolders,
+    folders,
     selectedFolderId,
-    selectedFolder,
-    matchedDirectProject,
     setSelectedFolderId,
-    totalCount: accessibleProjects.length,
-    clients,
     searchQuery,
     setSearchQuery,
     statusFilter,
     setStatusFilter,
-    canCreateProject,
+    statusCounts,
+    totalBudgetVolume,
+    canManageProjects,
     canManageFolders,
-    isSolo: user?.role === "SOLO",
-    isMember: user?.role === "MEMBER",
-    isCreateModalOpen,
-    openCreateModal: () => setIsCreateModalOpen(true),
-    closeCreateModal: () => setIsCreateModalOpen(false),
-    createProject,
-    updateProjectStatus,
+    canViewCommercial,
+    isLoading: isLoadingProjects || isLoadingFolders,
+    isMutatingFolder:
+      createFolderMutation.isPending ||
+      updateFolderMutation.isPending ||
+      deleteFolderMutation.isPending,
+    isMovingProject: assignProjectFolderMutation.isPending,
+    isSolo,
+    isMember,
+    isSupervisor,
     createFolder: handleCreateFolder,
-    renameFolder: handleRenameFolder,
+    updateFolder: handleUpdateFolder,
     deleteFolder: handleDeleteFolder,
-    moveProjectToFolder,
+    moveProjectToFolder: handleMoveProjectToFolder,
   }
 }

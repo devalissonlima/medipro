@@ -1,30 +1,61 @@
-import { useState, useEffect } from "react"
-import { useAuthStore } from "@/stores/authStore"
-import { useTeamStore } from "@/stores/teamStore"
-import type { TeamAccountType } from "@/types/team"
+import { useEffect, useState } from "react"
+import { useToast } from "@/components/ui/use-toast"
+import {
+  useCreateTenantMember,
+  useUpdateTenantMember,
+} from "@/hooks/api/useTenancy"
+import { getApiErrorMessage } from "@/lib/fetchApi"
+import type { TeamAccountType, TeamMember, TeamRole } from "@/types/team"
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
-export function useMemberForm() {
-  const user = useAuthStore((state) => state.user)
-  const { isInviteModalOpen, createMemberInvite, closeModals } = useTeamStore()
+interface UseMemberFormParams {
+  open: boolean
+  editingMember: TeamMember | null
+  onClose: () => void
+}
 
-  const tenantId = user?.tenantId || "tenant_01"
-  const plan = user?.plano || "Plano Pro"
+export function useMemberForm({
+  open,
+  editingMember,
+  onClose,
+}: UseMemberFormParams) {
+  const { toast } = useToast()
+  const createMutation = useCreateTenantMember()
+  const updateMutation = useUpdateTenantMember()
 
   const [name, setName] = useState("")
   const [email, setEmail] = useState("")
-  const [accountType, setAccountType] = useState<TeamAccountType>("MEMBER")
+  const [accountType, setAccountType] = useState<TeamRole>("MEMBER")
+  const [phone, setPhone] = useState("")
+  const [specialty, setSpecialty] = useState("")
+  const [baseRate, setBaseRate] = useState("")
   const [errors, setErrors] = useState<Record<string, string>>({})
 
   useEffect(() => {
-    if (isInviteModalOpen) {
+    if (!open) return
+
+    if (editingMember) {
+      setName(editingMember.name)
+      setEmail(editingMember.email)
+      setAccountType(editingMember.accountType)
+      setPhone(editingMember.phone || "")
+      setSpecialty(editingMember.specialty || "")
+      setBaseRate(
+        editingMember.baseRate !== null && editingMember.baseRate !== undefined
+          ? String(editingMember.baseRate)
+          : ""
+      )
+    } else {
       setName("")
       setEmail("")
       setAccountType("MEMBER")
-      setErrors({})
+      setPhone("")
+      setSpecialty("")
+      setBaseRate("")
     }
-  }, [isInviteModalOpen])
+    setErrors({})
+  }, [open, editingMember])
 
   const validate = (): boolean => {
     const newErrors: Record<string, string> = {}
@@ -43,35 +74,87 @@ export function useMemberForm() {
     return Object.keys(newErrors).length === 0
   }
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!validate()) return
 
-    const result = createMemberInvite(
-      {
-        name: name.trim(),
-        email: email.trim().toLowerCase(),
-        accountType,
-      },
-      tenantId,
-      plan
-    )
+    const parsedRate = baseRate.trim()
+      ? parseFloat(baseRate.replace(",", "."))
+      : null
 
-    if (!result.success && result.error) {
-      setErrors({ email: result.error })
+    try {
+      if (editingMember) {
+        await updateMutation.mutateAsync({
+          membershipId: editingMember.id,
+          data: {
+            role: accountType,
+            displayName: name.trim(),
+            email: email.trim().toLowerCase(),
+            phone: phone.trim() || null,
+            specialty: specialty.trim() || null,
+            baseRate:
+              parsedRate !== null && !Number.isNaN(parsedRate)
+                ? parsedRate
+                : null,
+          },
+        })
+        toast({
+          title: "Membro atualizado",
+          description: `${name.trim()} foi atualizado com sucesso.`,
+        })
+      } else {
+        const inviteRole =
+          accountType === "PROJECT_SUPERVISOR" || accountType === "MANAGER"
+            ? accountType
+            : ("MEMBER" as TeamAccountType)
+
+        await createMutation.mutateAsync({
+          role: inviteRole,
+          status: "invite_sent",
+          displayName: name.trim(),
+          email: email.trim().toLowerCase(),
+          phone: phone.trim() || null,
+          specialty: specialty.trim() || null,
+          baseRate:
+            parsedRate !== null && !Number.isNaN(parsedRate)
+              ? parsedRate
+              : null,
+        })
+        toast({
+          title: "Membro cadastrado",
+          description: `${name.trim()} foi adicionado com status Convite Enviado.`,
+        })
+      }
+
+      onClose()
+    } catch (error) {
+      const msg = getApiErrorMessage(error, "Erro ao salvar membro.")
+      setErrors((prev) => ({ ...prev, form: msg }))
+      toast({
+        variant: "destructive",
+        title: "Erro ao salvar membro",
+        description: msg,
+      })
     }
   }
 
   return {
+    isEditing: Boolean(editingMember),
+    isSubmitting: createMutation.isPending || updateMutation.isPending,
     name,
     setName,
     email,
     setEmail,
     accountType,
     setAccountType,
+    phone,
+    setPhone,
+    specialty,
+    setSpecialty,
+    baseRate,
+    setBaseRate,
     errors,
     setErrors,
     handleSubmit,
-    closeModals,
   }
 }

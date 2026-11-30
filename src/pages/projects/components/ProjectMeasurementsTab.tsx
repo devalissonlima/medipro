@@ -1,264 +1,276 @@
-import React, { useState, useMemo } from "react"
+import React, { useMemo, useState } from "react"
 import { useNavigate } from "react-router-dom"
 import {
-  File,
+  Check,
   ChevronDown,
   ChevronUp,
-  Calendar,
-  MapPin,
+  File,
+  Lock,
   Pencil,
-  Trash2,
-  FileSpreadsheet,
-  FileDown,
-  Printer,
-  Check,
-  ShieldCheck,
-  Search,
   Plus,
+  Printer,
+  Search,
+  ShieldCheck,
+  Trash2,
 } from "lucide-react"
-import { Card, CardContent } from "@/components/ui/card"
+import { GroupedMeasurementsList } from "@/components/shared/GroupedMeasurementsList"
 import { Button } from "@/components/ui/button"
+import { Card, CardContent } from "@/components/ui/card"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
+import { Skeleton } from "@/components/ui/skeleton"
 import {
   Tooltip,
-  TooltipTrigger,
   TooltipContent,
   TooltipProvider,
+  TooltipTrigger,
 } from "@/components/ui/tooltip"
-import { MeasurementStatusBadge } from "@/pages/measurements/components/MeasurementStatusBadge"
+import { useMeasurementDetail } from "@/hooks/api/useMeasurements"
 import { MeasurementDetailView } from "@/pages/dashboard/components/MeasurementDetailView"
-import { GroupedMeasurementsList } from "@/components/shared/GroupedMeasurementsList"
-import { ManageMeasurementModal } from "./ManageMeasurementModal"
-import { formatCurrency } from "@/utils/calculations"
-import {
-  exportMeasurementsToCSV,
-  exportMeasurementToPDF,
-  exportMultipleMeasurementsToPDF,
-} from "@/utils/exportUtils"
+import { MeasurementStatusBadge } from "@/pages/measurements/components/MeasurementStatusBadge"
 import type { Measurement } from "@/types/measurement"
+import { formatCurrency } from "@/utils/calculations"
+import { exportMeasurementToPDF } from "@/utils/exportUtils"
+import {
+  isMeasurementPendingStatus,
+  isMeasurementRevisionStatus,
+  mapMeasurementDetailToView,
+} from "@/utils/measurementMappers"
+import {
+  ManageMeasurementModal,
+  type ManageMeasurementAction,
+} from "./ManageMeasurementModal"
 
 interface ProjectMeasurementsTabProps {
+  projectId: string
   measurements: Measurement[]
   canApprove: boolean
-  isMember?: boolean
-  canCreateMeasurement?: boolean
-  projectId?: string
+  canCreateMeasurement: boolean
+  isMember: boolean
+  isReviewing?: boolean
+  onFinalize: (measurementId: string) => Promise<boolean>
+  onDelete: (measurementId: string) => Promise<boolean>
+  onReviewMeasurement: (
+    measurementId: string,
+    action: ManageMeasurementAction,
+    note?: string
+  ) => Promise<{ success: boolean; error?: string }>
+  onFetchForPdf: (measurementId: string) => Promise<Measurement | null>
+}
+
+interface ExpandedMeasurementDetailProps {
+  measurementId: string
+  fallback: Measurement
+  canApprove: boolean
+  headerActions: React.ReactNode
   onApprove: (id: string) => void
-  onRequestRework: (id: string, note: string) => void
-  onReject: (id: string, reason?: string) => void
-  onDelete?: (id: string) => void
-  onFinalize?: (id: string) => void
+  onRequestRework: (id: string) => void
+  onManage?: () => void
+}
+
+function ExpandedMeasurementDetail({
+  measurementId,
+  fallback,
+  canApprove,
+  headerActions,
+  onApprove,
+  onRequestRework,
+  onManage,
+}: ExpandedMeasurementDetailProps) {
+  const { data: detail, isLoading } = useMeasurementDetail(measurementId)
+
+  if (isLoading) {
+    return (
+      <div className="p-4 border-t border-slate-100 space-y-3 bg-slate-50/40">
+        <Skeleton className="h-8 w-64" />
+        <Skeleton className="h-32 w-full rounded-xl" />
+      </div>
+    )
+  }
+
+  const hydrated = detail ? mapMeasurementDetailToView(detail) : fallback
+
+  return (
+    <div className="border-t border-slate-100 bg-slate-50/40 p-4 sm:p-5">
+      <MeasurementDetailView
+        measurement={hydrated}
+        onApprove={onApprove}
+        onRequestRework={onRequestRework}
+        onManage={onManage}
+        readOnly={!canApprove}
+        headerActions={headerActions}
+      />
+    </div>
+  )
 }
 
 export const ProjectMeasurementsTab: React.FC<ProjectMeasurementsTabProps> = ({
+  projectId,
   measurements,
   canApprove,
-  isMember = false,
-  canCreateMeasurement = false,
-  projectId,
-  onApprove,
-  onRequestRework,
-  onReject,
-  onDelete,
+  canCreateMeasurement,
+  isMember,
   onFinalize,
+  onDelete,
+  onReviewMeasurement,
+  onFetchForPdf,
 }) => {
   const navigate = useNavigate()
-  const [expandedId, setExpandedId] = useState<string | null>(null)
-  const [managingMeasurement, setManagingMeasurement] = useState<Measurement | null>(null)
-  const [deletingId, setDeletingId] = useState<string | null>(null)
+
   const [statusFilter, setStatusFilter] = useState<string>("all")
-  const [searchQuery, setSearchQuery] = useState<string>("")
+  const [searchQuery, setSearchQuery] = useState("")
+  const [expandedId, setExpandedId] = useState<string | null>(null)
+  const [managingMeasurement, setManagingMeasurement] =
+    useState<Measurement | null>(null)
+  const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [printingId, setPrintingId] = useState<string | null>(null)
 
-  const toggleExpand = (id: string) => {
-    setExpandedId((prev) => (prev === id ? null : id))
-  }
+  const statusCounts = useMemo(() => {
+    let pending = 0
+    let approved = 0
+    let rework = 0
+    let draft = 0
 
-  const handleExportCSV = () => {
-    if (measurements.length === 0) return
-    exportMeasurementsToCSV(measurements, "medicoes-obra")
-  }
+    for (const m of measurements) {
+      if (isMeasurementPendingStatus(m.status)) pending += 1
+      else if (m.status === "approved") approved += 1
+      else if (isMeasurementRevisionStatus(m.status)) rework += 1
+      else if (m.status === "draft") draft += 1
+    }
 
-  const handleExportBatchPDF = () => {
-    if (measurements.length === 0) return
-    exportMultipleMeasurementsToPDF(measurements, "Relatório de Medições da Obra")
-  }
+    return {
+      all: measurements.length,
+      pending,
+      approved,
+      rework,
+      draft,
+    }
+  }, [measurements])
 
-  // Filtros de status e pesquisa
   const filteredMeasurements = useMemo(() => {
+    const q = searchQuery.toLowerCase().trim()
     return measurements.filter((m) => {
-      // Filtro por status
-      if (statusFilter !== "all" && m.status !== statusFilter) {
+      if (statusFilter === "pending" && !isMeasurementPendingStatus(m.status)) {
+        return false
+      }
+      if (statusFilter === "approved" && m.status !== "approved") {
+        return false
+      }
+      if (statusFilter === "rework" && !isMeasurementRevisionStatus(m.status)) {
+        return false
+      }
+      if (statusFilter === "draft" && m.status !== "draft") {
         return false
       }
 
-      // Filtro por texto
-      if (searchQuery.trim()) {
-        const query = searchQuery.toLowerCase().trim()
-        const matchTitle = m.title.toLowerCase().includes(query)
-        const matchAuthor = (m.collaboratorName || "").toLowerCase().includes(query)
-        const matchLocation = (m.location || "").toLowerCase().includes(query)
-        const matchId = m.id.toLowerCase().includes(query)
-        if (!matchTitle && !matchAuthor && !matchLocation && !matchId) {
-          return false
-        }
+      if (q) {
+        const matchTitle = m.title.toLowerCase().includes(q)
+        const matchCode = (m.code || "").toLowerCase().includes(q)
+        const matchCollab = (m.collaboratorName || "").toLowerCase().includes(q)
+        if (!matchTitle && !matchCode && !matchCollab) return false
       }
-
       return true
     })
   }, [measurements, statusFilter, searchQuery])
 
-  // Contadores por status para os pills
-  const statusCounts = useMemo(() => {
-    return {
-      all: measurements.length,
-      pending: measurements.filter((m) => m.status === "pending").length,
-      approved: measurements.filter((m) => m.status === "approved").length,
-      rework: measurements.filter((m) => m.status === "rework").length,
-      draft: measurements.filter((m) => m.status === "draft").length,
+  const handlePrintPdf = async (measurement: Measurement) => {
+    setPrintingId(measurement.id)
+    const full = await onFetchForPdf(measurement.id)
+    setPrintingId(null)
+    if (full) {
+      exportMeasurementToPDF(full)
     }
-  }, [measurements])
+  }
+
+  const handleConfirmDelete = async () => {
+    if (!deletingId) return
+    const ok = await onDelete(deletingId)
+    if (ok) {
+      setDeletingId(null)
+    }
+  }
 
   return (
     <div className="space-y-4 animate-in fade-in duration-200">
-      {/* Barra de Filtros & Ações da Aba de Medições */}
+      {/* Cabeçalho de Controles e Filtros */}
       <div className="rounded-xl border border-slate-200/90 bg-white p-4 shadow-2xs space-y-3">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="text-sm font-bold text-slate-900">
-              {isMember
-                ? `Minhas Medições nesta Obra (${measurements.length})`
-                : `Lista de Medições da Obra (${measurements.length})`}
+              {isMember ? "Minhas Medições na Obra" : "Medições da Obra"}
             </h3>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Consulte detalhes dos serviços aferidos, gerencie aprovações e exporte relatórios.
+            <p className="text-xs text-slate-500">
+              Acompanhe lançamentos de campo, aprove etapas executadas e exporte
+              relatórios técnicos.
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {measurements.length > 0 && (
-              <>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={handleExportCSV}
-                  className="h-8 text-xs gap-1.5 border-slate-300 text-slate-700 hover:bg-slate-100"
-                  title="Exportar medições desta obra em CSV"
-                >
-                  <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-600" />
-                  <span>Exportar CSV</span>
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={handleExportBatchPDF}
-                  className="h-8 text-xs gap-1.5 border-slate-300 text-slate-700 hover:bg-slate-100"
-                  title="Exportar relatório consolidado em PDF"
-                >
-                  <FileDown className="h-3.5 w-3.5 text-rose-600" />
-                  <span>Relatório PDF</span>
-                </Button>
-              </>
-            )}
-
-            {canCreateMeasurement && projectId && (
-              <Button
-                size="sm"
-                onClick={() => navigate(`/medicoes/nova?projectId=${projectId}`)}
-                className="h-8 gap-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold shadow-2xs"
-              >
-                <Plus className="h-3.5 w-3.5 text-amber-400" />
-                <span>Nova Medição</span>
-              </Button>
-            )}
-          </div>
+          {canCreateMeasurement && (
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => navigate(`/medicoes/nova?projectId=${projectId}`)}
+              className="h-8 gap-1.5 bg-slate-900 text-xs font-semibold text-white hover:bg-slate-800"
+            >
+              <Plus className="h-3.5 w-3.5 text-amber-400" />
+              <span>Nova Medição</span>
+            </Button>
+          )}
         </div>
 
-        {/* Linha de Busca e Filtros Rápidos */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pt-2 border-t border-slate-100">
-          {/* Pills de Status */}
-          <div className="flex flex-wrap items-center gap-1.5 text-xs">
-            <Button
-              type="button"
-              variant="unstyled"
-              size="auto"
-              onClick={() => setStatusFilter("all")}
-              className={`px-3 py-1 rounded-lg font-semibold text-xs transition-colors flex items-center gap-1.5 ${
-                statusFilter === "all"
-                  ? "bg-slate-900 text-white"
-                  : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-              }`}
-            >
-              <span>Todas</span>
-              <span className="text-[10px] opacity-80">({statusCounts.all})</span>
-            </Button>
-
-            <Button
-              type="button"
-              variant="unstyled"
-              size="auto"
-              onClick={() => setStatusFilter("pending")}
-              className={`px-3 py-1 rounded-lg font-semibold text-xs transition-colors flex items-center gap-1.5 ${
-                statusFilter === "pending"
-                  ? "bg-amber-600 text-white"
-                  : "bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-200"
-              }`}
-            >
-              <span>Aguardando</span>
-              <span className="text-[10px] font-bold">({statusCounts.pending})</span>
-            </Button>
-
-            <Button
-              type="button"
-              variant="unstyled"
-              size="auto"
-              onClick={() => setStatusFilter("approved")}
-              className={`px-3 py-1 rounded-lg font-semibold text-xs transition-colors flex items-center gap-1.5 ${
-                statusFilter === "approved"
-                  ? "bg-emerald-600 text-white"
-                  : "bg-emerald-50 text-emerald-800 hover:bg-emerald-100 border border-emerald-200"
-              }`}
-            >
-              <span>Aprovadas</span>
-              <span className="text-[10px] font-bold">({statusCounts.approved})</span>
-            </Button>
-
-            {statusCounts.rework > 0 && (
-              <Button
-                type="button"
-                variant="unstyled"
-                size="auto"
-                onClick={() => setStatusFilter("rework")}
-                className={`px-3 py-1 rounded-lg font-semibold text-xs transition-colors flex items-center gap-1.5 ${
-                  statusFilter === "rework"
-                    ? "bg-orange-600 text-white"
-                    : "bg-orange-50 text-orange-800 hover:bg-orange-100 border border-orange-200"
-                }`}
-              >
-                <span>Em Ajuste</span>
-                <span className="text-[10px] font-bold">({statusCounts.rework})</span>
-              </Button>
-            )}
-
-            {statusCounts.draft > 0 && (
-              <Button
-                type="button"
-                variant="unstyled"
-                size="auto"
-                onClick={() => setStatusFilter("draft")}
-                className={`px-3 py-1 rounded-lg font-semibold text-xs transition-colors flex items-center gap-1.5 ${
-                  statusFilter === "draft"
-                    ? "bg-slate-600 text-white"
-                    : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-                }`}
-              >
-                <span>Rascunhos</span>
-                <span className="text-[10px] font-bold">({statusCounts.draft})</span>
-              </Button>
-            )}
+        <div className="flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between pt-2 border-t border-slate-100">
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0">
+            {[
+              { value: "all", label: "Todas", count: statusCounts.all },
+              {
+                value: "pending",
+                label: "Em Conferência",
+                count: statusCounts.pending,
+              },
+              {
+                value: "approved",
+                label: "Aprovadas",
+                count: statusCounts.approved,
+              },
+              {
+                value: "rework",
+                label: "Para Ajustar",
+                count: statusCounts.rework,
+              },
+              {
+                value: "draft",
+                label: "Rascunhos",
+                count: statusCounts.draft,
+              },
+            ].map((tab) => {
+              const active = statusFilter === tab.value
+              return (
+                <Button
+                  key={tab.value}
+                  type="button"
+                  variant="unstyled"
+                  size="auto"
+                  onClick={() => setStatusFilter(tab.value)}
+                  className={`shrink-0 px-3 py-1 rounded-lg font-semibold text-xs transition-colors flex items-center gap-1.5 ${
+                    active
+                      ? "bg-slate-900 text-white"
+                      : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  <span className="text-[10px] font-bold">({tab.count})</span>
+                </Button>
+              )
+            })}
           </div>
 
-          {/* Campo de Busca Rápida */}
           <div className="relative w-full md:w-64">
             <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-400 pointer-events-none" />
             <Input
@@ -323,262 +335,253 @@ export const ProjectMeasurementsTab: React.FC<ProjectMeasurementsTabProps> = ({
               .map((n) => n[0])
               .slice(0, 2)
               .join("")
+              .toUpperCase()
+            const itemsCount = measurement.itemsCount ?? measurement.items.length
+            const canEditOrDelete =
+              measurement.status !== "approved" && !measurement.isLockedInPayout
+
+            const rowActions = (
+              <TooltipProvider delayDuration={150}>
+                <div className="flex items-center justify-end gap-1.5 flex-wrap">
+                  {measurement.status === "draft" && (
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          size="icon"
+                          onClick={() => onFinalize(measurement.id)}
+                          className="h-8 w-8 bg-emerald-600 hover:bg-emerald-700 text-white shadow-2xs"
+                          aria-label="Finalizar e enviar medição"
+                        >
+                          <Check className="h-4 w-4" />
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>
+                        <span>Finalizar e Enviar Medição</span>
+                      </TooltipContent>
+                    </Tooltip>
+                  )}
+
+                  {canApprove && measurement.status !== "approved" && (
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          size="icon"
+                          onClick={() => setManagingMeasurement(measurement)}
+                          className="h-8 w-8 bg-slate-900 hover:bg-slate-800 text-white shadow-2xs"
+                          aria-label="Gerenciar aprovação da medição"
+                        >
+                          <ShieldCheck className="h-4 w-4 text-amber-400" />
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>
+                        <span>Gerenciar Medição</span>
+                      </TooltipContent>
+                    </Tooltip>
+                  )}
+
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        variant="outline"
+                        size="icon"
+                        disabled={printingId === measurement.id}
+                        onClick={() => handlePrintPdf(measurement)}
+                        className="h-8 w-8 text-slate-700 hover:text-slate-900 border-slate-300 bg-white"
+                        aria-label="Imprimir ou salvar PDF da medição"
+                      >
+                        <Printer className="h-3.5 w-3.5 text-blue-600" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      <span>Imprimir / PDF</span>
+                    </TooltipContent>
+                  </Tooltip>
+
+                  {canEditOrDelete && (
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          variant="outline"
+                          size="icon"
+                          onClick={() =>
+                            navigate(`/medicoes/editar/${measurement.id}`)
+                          }
+                          className="h-8 w-8 text-slate-700 hover:text-slate-900 border-slate-300 bg-white"
+                          aria-label="Editar medição"
+                        >
+                          <Pencil className="h-3.5 w-3.5 text-amber-600" />
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>
+                        <span>Editar Medição</span>
+                      </TooltipContent>
+                    </Tooltip>
+                  )}
+
+                  {canEditOrDelete && (
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          variant="outline"
+                          size="icon"
+                          onClick={() => setDeletingId(measurement.id)}
+                          className="h-8 w-8 text-slate-400 hover:text-rose-600 hover:bg-rose-50 border-slate-300 bg-white"
+                          aria-label="Excluir medição"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>
+                        <span>Excluir Medição</span>
+                      </TooltipContent>
+                    </Tooltip>
+                  )}
+                </div>
+              </TooltipProvider>
+            )
 
             return (
-              <div
-                className="rounded-xl border border-slate-200/90 bg-white shadow-2xs overflow-hidden transition-colors hover:border-slate-300"
+              <Card
+                key={measurement.id}
+                className="border-slate-200/90 bg-white shadow-2xs overflow-hidden"
               >
-                <div className="flex flex-col md:flex-row md:items-center justify-between p-4 gap-3">
-                  <div className="flex items-center gap-3 min-w-0 flex-1">
-                    <Avatar
-                      size="sm"
-                      className="shrink-0 border border-slate-200 bg-slate-100 text-slate-700 font-bold"
-                    >
-                      <AvatarImage
-                        src={measurement.collaboratorAvatar}
-                        alt={measurement.collaboratorName}
-                      />
-                      <AvatarFallback>{initials}</AvatarFallback>
-                    </Avatar>
-
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
+                <div className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-start gap-3 min-w-0">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-900 text-xs font-bold text-amber-400">
+                      {initials}
+                    </div>
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        {measurement.code && (
+                          <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">
+                            {measurement.code}
+                          </span>
+                        )}
                         <Button
                           type="button"
                           variant="unstyled"
                           size="auto"
                           onClick={() => navigate(`/medicoes/${measurement.id}`)}
-                          className="text-sm font-bold text-slate-900 hover:text-amber-600 hover:underline transition-colors truncate text-left"
-                          title="Abrir página dedicada da medição"
+                          className="text-sm font-bold text-slate-900 hover:text-amber-700 text-left truncate"
                         >
                           {measurement.title}
                         </Button>
                         <MeasurementStatusBadge status={measurement.status} />
-                        <span className="font-mono text-[10px] text-slate-400 bg-slate-50 px-1.5 py-0.5 rounded border border-slate-200">
-                          #{measurement.id}
-                        </span>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-3 mt-1 text-xs text-slate-500">
-                        <span className="font-medium text-slate-700">
-                          {measurement.collaboratorName || "Profissional da Obra"}
-                        </span>
-                        <span className="flex items-center gap-1">
-                          <Calendar className="h-3 w-3 text-slate-400" />
-                          {measurement.date}
-                        </span>
-                        {measurement.location && (
-                          <span className="flex items-center gap-1 truncate max-w-xs">
-                            <MapPin className="h-3 w-3 text-slate-400 shrink-0" />
-                            {measurement.location}
+                        {measurement.isLockedInPayout && (
+                          <span className="inline-flex items-center gap-1 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                            <Lock className="h-3 w-3" />
+                            Quitada
                           </span>
                         )}
-                        <span className="text-[11px] text-slate-400">
-                          {measurement.items.length}{" "}
-                          {measurement.items.length === 1 ? "item" : "itens"}
-                        </span>
                       </div>
+                      <p className="text-xs text-slate-500">
+                        {measurement.collaboratorName || "Profissional"} •{" "}
+                        {measurement.date} • {itemsCount}{" "}
+                        {itemsCount === 1 ? "item" : "itens"}
+                      </p>
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-between md:justify-end gap-3 w-full md:w-auto pt-2 md:pt-0 border-t md:border-t-0 border-slate-100">
-                    <div className="text-left md:text-right">
-                      <span className="text-[11px] text-slate-400 block font-medium uppercase tracking-wider">
+                  <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
+                    <div className="text-right">
+                      <span className="text-[10px] uppercase tracking-wider text-slate-400 block">
                         Valor Total
                       </span>
-                      <span className="text-sm font-bold text-slate-900 font-mono">
+                      <span className="text-sm font-black font-mono text-slate-900">
                         {formatCurrency(measurement.grandTotal)}
                       </span>
                     </div>
 
-                    <div className="flex items-center gap-1.5">
-                      {/* Botão de Expandir / Ocultar Detalhes */}
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => toggleExpand(measurement.id)}
-                        className="h-8 text-xs text-slate-700 hover:text-slate-900 border border-slate-200 bg-white hover:bg-slate-50 gap-1 px-2.5 transition-colors shadow-2xs font-medium"
-                      >
-                        <span>{isExpanded ? "Ocultar" : "Detalhes"}</span>
-                        {isExpanded ? (
-                          <ChevronUp className="h-3.5 w-3.5" />
-                        ) : (
-                          <ChevronDown className="h-3.5 w-3.5" />
-                        )}
-                      </Button>
-                    </div>
+                    {rowActions}
+
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      onClick={() =>
+                        setExpandedId(isExpanded ? null : measurement.id)
+                      }
+                      className="h-8 w-8 text-slate-500"
+                      aria-label={
+                        isExpanded ? "Recolher detalhes" : "Expandir detalhes"
+                      }
+                    >
+                      {isExpanded ? (
+                        <ChevronUp className="h-4 w-4" />
+                      ) : (
+                        <ChevronDown className="h-4 w-4" />
+                      )}
+                    </Button>
                   </div>
                 </div>
 
                 {isExpanded && (
-                  <div className="border-t border-slate-100 bg-slate-50/70">
-                    <MeasurementDetailView
-                      measurement={measurement}
-                      onApprove={onApprove}
-                      onRequestRework={() => {
-                        setManagingMeasurement(measurement)
-                      }}
-                      onManage={canApprove ? () => setManagingMeasurement(measurement) : undefined}
-                      readOnly={!canApprove}
-                      headerActions={
-                        <TooltipProvider delayDuration={150}>
-                          <div className="flex items-center justify-end gap-1.5 flex-wrap">
-                            {/* Finalizar Medição (quando rascunho) */}
-                            {measurement.status === "draft" && onFinalize && (
-                              <Tooltip>
-                                <TooltipTrigger asChild>
-                                  <Button
-                                    size="icon"
-                                    onClick={() => onFinalize(measurement.id)}
-                                    className="h-8 w-8 bg-emerald-600 hover:bg-emerald-700 text-white shadow-2xs"
-                                    aria-label="Finalizar e enviar medição"
-                                  >
-                                    <Check className="h-4 w-4" />
-                                  </Button>
-                                </TooltipTrigger>
-                                <TooltipContent>
-                                  <span>Finalizar Medição</span>
-                                </TooltipContent>
-                              </Tooltip>
-                            )}
-
-                            {/* Gerenciar Medição (Manager/Supervisor) */}
-                            {canApprove && (
-                              <Tooltip>
-                                <TooltipTrigger asChild>
-                                  <Button
-                                    size="icon"
-                                    onClick={() => setManagingMeasurement(measurement)}
-                                    className="h-8 w-8 bg-slate-900 hover:bg-slate-800 text-white shadow-2xs"
-                                    aria-label="Gerenciar aprovação da medição"
-                                  >
-                                    <ShieldCheck className="h-4 w-4 text-amber-400" />
-                                  </Button>
-                                </TooltipTrigger>
-                                <TooltipContent>
-                                  <span>Gerenciar Medição</span>
-                                </TooltipContent>
-                              </Tooltip>
-                            )}
-
-                            {/* Imprimir / Salvar PDF */}
-                            <Tooltip>
-                              <TooltipTrigger asChild>
-                                <Button
-                                  variant="outline"
-                                  size="icon"
-                                  onClick={() => exportMeasurementToPDF(measurement)}
-                                  className="h-8 w-8 text-slate-700 hover:text-slate-900 border-slate-300 bg-white"
-                                  aria-label="Imprimir ou salvar PDF da medição"
-                                >
-                                  <Printer className="h-3.5 w-3.5 text-blue-600" />
-                                </Button>
-                              </TooltipTrigger>
-                              <TooltipContent>
-                                <span>Imprimir / PDF</span>
-                              </TooltipContent>
-                            </Tooltip>
-
-                            {/* Editar Medição (quando permitido) */}
-                            {measurement.status !== "approved" && (
-                              <Tooltip>
-                                <TooltipTrigger asChild>
-                                  <Button
-                                    variant="outline"
-                                    size="icon"
-                                    onClick={() => navigate(`/medicoes/editar/${measurement.id}`)}
-                                    className="h-8 w-8 text-slate-700 hover:text-slate-900 border-slate-300 bg-white"
-                                    aria-label="Editar medição"
-                                  >
-                                    <Pencil className="h-3.5 w-3.5 text-amber-600" />
-                                  </Button>
-                                </TooltipTrigger>
-                                <TooltipContent>
-                                  <span>Editar Medição</span>
-                                </TooltipContent>
-                              </Tooltip>
-                            )}
-
-                            {/* Excluir Medição */}
-                            {measurement.status !== "approved" && onDelete && (
-                              <Tooltip>
-                                <TooltipTrigger asChild>
-                                  <Button
-                                    variant="outline"
-                                    size="icon"
-                                    onClick={() => setDeletingId(measurement.id)}
-                                    className="h-8 w-8 text-slate-400 hover:text-rose-600 hover:bg-rose-50 border-slate-300 bg-white"
-                                    aria-label="Excluir medição"
-                                  >
-                                    <Trash2 className="h-3.5 w-3.5" />
-                                  </Button>
-                                </TooltipTrigger>
-                                <TooltipContent>
-                                  <span>Excluir Medição</span>
-                                </TooltipContent>
-                              </Tooltip>
-                            )}
-                          </div>
-                        </TooltipProvider>
-                      }
-                    />
-                  </div>
+                  <ExpandedMeasurementDetail
+                    measurementId={measurement.id}
+                    fallback={measurement}
+                    canApprove={canApprove}
+                    headerActions={rowActions}
+                    onApprove={(mid) => {
+                      void onReviewMeasurement(mid, "approve")
+                    }}
+                    onRequestRework={() => setManagingMeasurement(measurement)}
+                    onManage={
+                      canApprove
+                        ? () => setManagingMeasurement(measurement)
+                        : undefined
+                    }
+                  />
                 )}
-
-                {/* Confirmação Inline de Exclusão */}
-                {deletingId === measurement.id && onDelete && (
-                  <div className="border-t border-rose-200 bg-rose-50 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-rose-900 animate-in fade-in">
-                    <div>
-                      <strong className="block font-bold">Excluir esta medição?</strong>
-                      <span>Esta ação removerá permanentemente os lançamentos deste documento.</span>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => setDeletingId(null)}
-                        className="h-7 text-xs bg-white border-slate-300 text-slate-700"
-                      >
-                        Cancelar
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="destructive"
-                        onClick={() => {
-                          onDelete(measurement.id)
-                          setDeletingId(null)
-                        }}
-                        className="h-7 text-xs bg-rose-600 hover:bg-rose-700 text-white"
-                      >
-                        Sim, Excluir
-                      </Button>
-                    </div>
-                  </div>
-                )}
-              </div>
+              </Card>
             )
           }}
         />
       )}
 
-      {/* Modal de Gerenciamento da Medição */}
       <ManageMeasurementModal
+        isOpen={Boolean(managingMeasurement)}
         measurement={managingMeasurement}
-        isOpen={!!managingMeasurement}
         onClose={() => setManagingMeasurement(null)}
-        onApprove={(id) => {
-          onApprove(id)
-          setManagingMeasurement(null)
-        }}
-        onRequestRework={(id, note) => {
-          onRequestRework(id, note)
-          setManagingMeasurement(null)
-        }}
-        onReject={(id, reason) => {
-          onReject(id, reason)
-          setManagingMeasurement(null)
-        }}
+        onConfirmAction={onReviewMeasurement}
       />
+
+      <Dialog
+        open={Boolean(deletingId)}
+        onOpenChange={(open) => !open && setDeletingId(null)}
+      >
+        <DialogContent
+          onClose={() => setDeletingId(null)}
+          className="max-w-md bg-white"
+        >
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold text-rose-700">
+              Excluir Medição
+            </DialogTitle>
+            <DialogDescription>
+              Tem certeza que deseja excluir esta medição? Essa ação não pode ser
+              desfeita.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2 pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setDeletingId(null)}
+              className="text-xs"
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={handleConfirmDelete}
+              className="text-xs"
+            >
+              Confirmar Exclusão
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

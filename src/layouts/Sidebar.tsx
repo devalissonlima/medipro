@@ -95,8 +95,8 @@ export function Sidebar({ onNavigate, className }: SidebarProps) {
         </nav>
       </div>
 
-      {/* Item Configurações: Posicionado na base do menu, logo acima do card de avatar/usuário (Exclusivo MANAGER/MASTER) */}
-      {(user?.role === "MANAGER" || user?.role === "MASTER") && (
+      {/* Item Configurações: Posicionado na base do menu, logo acima do card de avatar/usuário */}
+      {(user?.role === "MANAGER" || user?.role === "MASTER" || user?.role === "SOLO") && (
         <div className="px-4 py-2 border-t border-slate-800/80 bg-slate-900/40">
           <NavLink
             to="/configuracoes"

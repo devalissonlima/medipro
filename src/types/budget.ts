@@ -1,13 +1,22 @@
 import type { CatalogItemType } from "./catalog"
 
-export type BudgetStatus = "draft" | "sent" | "approved" | "rejected"
+export type BudgetStatus =
+  | "draft"
+  | "sent"
+  | "in_review"
+  | "approved"
+  | "rejected"
+  | "expired"
+  | "converted"
+  | "cancelled"
+
 export type BudgetType = "base" | "additive"
 
 export interface BudgetItem {
   id: string
   masterServiceId?: string
-  itemType: CatalogItemType // 'labor' | 'material' | 'subcontract'
-  environment?: string // ex: 'Cozinha', 'Banheiro Suíte'
+  itemType: CatalogItemType
+  environment?: string
   description: string
   unit: string
   quantity: number
@@ -17,16 +26,16 @@ export interface BudgetItem {
 
 export interface Budget {
   id: string
-  code: string // ex: 'ORC-2026-001'
+  code: string
   tenantId: string
   clientId: string
-  projectId?: string // Vinculado após conversão ou quando criado como aditivo de uma obra
-  budgetType: BudgetType // 'base' (Principal) ou 'additive' (Aditivo de obra)
+  projectId?: string
+  budgetType: BudgetType
   title: string
   status: BudgetStatus
-  validUntil: string // Data de validade da proposta
-  paymentTerms: string // Condições de pagamento (ex: 50% entrada + 50% entrega)
-  executionDeadline: string // Prazo estimado (ex: 10 dias úteis)
+  validUntil: string
+  paymentTerms: string
+  executionDeadline: string
   termsAndConditions: string
   items: BudgetItem[]
   laborTotal: number
@@ -51,6 +60,10 @@ export const BUDGET_STATUS_CONFIG: Record<
     label: "Enviado",
     badgeClass: "bg-blue-50 text-blue-700 border-blue-200",
   },
+  in_review: {
+    label: "Em Revisão",
+    badgeClass: "bg-amber-50 text-amber-800 border-amber-300",
+  },
   approved: {
     label: "Aprovado",
     badgeClass: "bg-emerald-50 text-emerald-700 border-emerald-300",
@@ -58,6 +71,18 @@ export const BUDGET_STATUS_CONFIG: Record<
   rejected: {
     label: "Recusado",
     badgeClass: "bg-rose-50 text-rose-700 border-rose-300",
+  },
+  expired: {
+    label: "Expirado",
+    badgeClass: "bg-orange-50 text-orange-800 border-orange-300",
+  },
+  converted: {
+    label: "Convertido em Obra",
+    badgeClass: "bg-indigo-50 text-indigo-700 border-indigo-200",
+  },
+  cancelled: {
+    label: "Cancelado",
+    badgeClass: "bg-slate-200 text-slate-600 border-slate-300",
   },
 }
 

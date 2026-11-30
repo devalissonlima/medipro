@@ -25,14 +25,14 @@ export const NAVIGATION_ITEMS: NavItem[] = [
     href: "/clientes",
     icon: Building2,
     description: "Obras, construtoras e clientes",
-    allowedRoles: ["MASTER", "MANAGER", "PROJECT_SUPERVISOR", "SOLO"],
+    allowedRoles: ["MASTER", "MANAGER", "PROJECT_SUPERVISOR", "MEMBER", "SOLO"],
   },
   {
     title: "Serviços",
     href: "/servicos",
     icon: Layers,
     description: "Catálogo e tabelas de preços",
-    allowedRoles: ["MASTER", "MEMBER", "SOLO"],
+    allowedRoles: ["MASTER", "MANAGER", "PROJECT_SUPERVISOR", "MEMBER", "SOLO"],
   },
   {
     title: "Orçamentos",
@@ -53,14 +53,14 @@ export const NAVIGATION_ITEMS: NavItem[] = [
     href: "/medicoes",
     icon: File,
     description: "Lançamento de áreas e volumes",
-    allowedRoles: ["MASTER", "MEMBER", "SOLO"],
+    allowedRoles: ["MASTER", "MANAGER", "PROJECT_SUPERVISOR", "MEMBER", "SOLO"],
   },
   {
     title: "Dashboard",
     href: "/dashboard",
     icon: TrendingUp,
     description: "Indicadores financeiros e aprovação",
-    allowedRoles: ["MASTER", "MANAGER"],
+    allowedRoles: ["MASTER", "MANAGER", "SOLO"],
   },
   {
     title: "Minha Equipe",

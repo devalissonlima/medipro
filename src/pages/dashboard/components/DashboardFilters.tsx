@@ -1,16 +1,17 @@
-import { Search, X, FolderKanban } from "lucide-react"
+import { FolderKanban, Search, X } from "lucide-react"
+import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Select } from "@/components/ui/select"
-import { Button } from "@/components/ui/button"
+import type { TenantMemberResponse } from "@/types/api"
 import type { DashboardPeriod } from "@/types/dashboard"
 import type { MeasurementStatus } from "@/types/measurement"
 import type { Project } from "@/types/project"
-import { MOCK_TEAM_COLLABORATORS } from "@/types/dashboard"
 
 interface DashboardFiltersProps {
   period: DashboardPeriod
   projectId: string | "all"
   projects: Project[]
+  members: TenantMemberResponse[]
   memberId: string | "all"
   searchQuery: string
   statusFilter: MeasurementStatus | "all"
@@ -27,6 +28,7 @@ export function DashboardFilters({
   period,
   projectId,
   projects,
+  members,
   memberId,
   searchQuery,
   statusFilter,
@@ -45,11 +47,19 @@ export function DashboardFilters({
     { label: "Hoje", value: "today" },
   ]
 
-  const statusOptions: { label: string; value: MeasurementStatus | "all" }[] = [
-    { label: "Todas", value: "all" },
-    { label: "Pendentes", value: "pending" },
-    { label: "Aprovadas", value: "approved" },
-    { label: "Para Ajustar", value: "rework" },
+  const statusOptions: {
+    label: string
+    value: MeasurementStatus | "all"
+    countKey: string
+  }[] = [
+    { label: "Todas", value: "all", countKey: "all" },
+    { label: "Pendentes", value: "submitted", countKey: "pending" },
+    { label: "Aprovadas", value: "approved", countKey: "approved" },
+    {
+      label: "Para Ajustar",
+      value: "revision_requested",
+      countKey: "rework",
+    },
   ]
 
   const hasActiveFilters =
@@ -61,7 +71,6 @@ export function DashboardFilters({
 
   return (
     <div className="space-y-3.5 bg-white p-4 rounded-xl border border-slate-200/90 shadow-2xs">
-      {/* Linha 0: Filtro Destaque por Projeto */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
         <div className="flex items-center gap-2 text-xs font-bold text-slate-700">
           <FolderKanban className="h-4 w-4 text-amber-600" />
@@ -85,13 +94,11 @@ export function DashboardFilters({
         </div>
       </div>
 
-      {/* Linha Superior: Busca + Filtro Temporal + Filtro de Colaborador */}
       <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
-        {/* Campo de Busca Rápida (5 cols) */}
         <div className="md:col-span-5 relative">
           <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400 pointer-events-none" />
           <Input
-            placeholder="Buscar por medição, obra ou profissional..."
+            placeholder="Buscar por código, medição, obra ou profissional..."
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
             className="pl-9 pr-8 h-9 text-xs bg-slate-50/50 focus:bg-white"
@@ -110,7 +117,6 @@ export function DashboardFilters({
           )}
         </div>
 
-        {/* Filtro Temporal (4 cols) */}
         <div className="md:col-span-4 flex items-center gap-1.5 bg-slate-100/80 p-1 rounded-lg">
           {periodOptions.map((opt) => {
             const isSelected = period === opt.value
@@ -133,7 +139,6 @@ export function DashboardFilters({
           })}
         </div>
 
-        {/* Filtro de Colaborador (3 cols) */}
         <div className="md:col-span-3">
           <Select
             value={memberId}
@@ -141,21 +146,26 @@ export function DashboardFilters({
             className="h-9 text-xs bg-slate-50/50"
           >
             <option value="all">Todos os Colaboradores</option>
-            {MOCK_TEAM_COLLABORATORS.map((colab) => (
+            {members.map((colab) => (
               <option key={colab.id} value={colab.id}>
-                {colab.name} ({colab.role.split(" ")[0]})
+                {colab.displayName} (
+                {colab.role === "PROJECT_SUPERVISOR"
+                  ? "Encarregado"
+                  : colab.role === "MEMBER"
+                    ? "Instalador"
+                    : "Gestor"}
+                )
               </option>
             ))}
           </Select>
         </div>
       </div>
 
-      {/* Linha Inferior: Abas de Status com Contadores + Botão Limpar Filtros */}
       <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-100">
         <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 scrollbar-none">
           {statusOptions.map((opt) => {
             const isSelected = statusFilter === opt.value
-            const count = statusCounts[opt.value] || 0
+            const count = statusCounts[opt.countKey] || 0
             return (
               <Button
                 key={opt.value}
