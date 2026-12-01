@@ -23,7 +23,6 @@ export function exportMeasurementsToCSV(
     "Total Serviços (R$)",
     "Total Despesas (R$)",
     "Valor Total (R$)",
-    "Localização",
   ]
 
   const escapeCSV = (value: string | number | undefined | null): string => {
@@ -62,7 +61,6 @@ export function exportMeasurementsToCSV(
     escapeCSV(m.servicesTotal.toFixed(2)),
     escapeCSV(m.costsTotal.toFixed(2)),
     escapeCSV(m.grandTotal.toFixed(2)),
-    escapeCSV(m.location || ""),
   ])
 
   const csvContent =
@@ -182,7 +180,6 @@ export function exportMeasurementToPDF(measurement: Measurement): void {
           <div style="font-size: 16px; font-weight: 800; color: #0f172a; margin-bottom: 4px;">${measurement.title}</div>
           <div style="font-size: 12px; color: #475569; margin-bottom: 2px;"><strong>Obra / Projeto:</strong> ${measurement.projectTitle || "Serviço Avulso"}</div>
           <div style="font-size: 12px; color: #475569; margin-bottom: 2px;"><strong>Cliente:</strong> ${measurement.clientName || "Não informado"}</div>
-          ${measurement.location ? `<div style="font-size: 12px; color: #475569;"><strong>Local:</strong> ${measurement.location}</div>` : ""}
         </div>
         <div style="text-align: right; font-size: 12px; color: #475569;">
           <div style="margin-bottom: 4px;"><strong>Data de Execução:</strong> ${measurement.date}</div>

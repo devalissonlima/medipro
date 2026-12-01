@@ -3,8 +3,12 @@ import { useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { useToast } from "@/components/ui/use-toast"
 import {
   useCatalogItems,
+  useCreateMyCatalogItem,
   useMeasurementUnits,
+  useMyCatalogItems,
 } from "@/hooks/api/useCatalog"
+import { ApiError } from "@/lib/fetchApi"
+import type { MeasurementScopeSelectOptions } from "../components/form/MeasurementItemPickerModal"
 import { useClientsList } from "@/hooks/api/useClients"
 import {
   useAddMeasurementCost,
@@ -71,6 +75,9 @@ export function useMeasurementForm() {
     user?.role === "MEMBER" || user?.role === "PROJECT_SUPERVISOR"
   const canSelectLeader =
     user?.role === "MANAGER" || user?.role === "MASTER"
+  const isMember = user?.role === "MEMBER"
+  const hasPersonalCatalog =
+    user?.role === "MEMBER" || user?.role === "PROJECT_SUPERVISOR"
 
   const { data: existingDetail, isLoading: isLoadingDetail } =
     useMeasurementDetail(editId)
@@ -78,16 +85,21 @@ export function useMeasurementForm() {
     page: 1,
     pageSize: 100,
   })
-  const { data: clientsPage } = useClientsList({
-    page: 1,
-    pageSize: 100,
-    status: "active",
-  })
+  const { data: clientsPage } = useClientsList(
+    {
+      page: 1,
+      pageSize: 100,
+      status: "active",
+    },
+    !isMember
+  )
   const { data: catalogPage, isLoading: isLoadingCatalog } = useCatalogItems({
     page: 1,
     pageSize: 100,
     isActive: true,
   })
+  const { data: myCatalogItems = [], isLoading: isLoadingMyCatalog } =
+    useMyCatalogItems(hasPersonalCatalog, true)
   const { data: units = [] } = useMeasurementUnits()
   const { data: tenantMembersPage } = useTenantMembers(
     { page: 1, pageSize: 100 },
@@ -102,13 +114,13 @@ export function useMeasurementForm() {
   const addCostMutation = useAddMeasurementCost()
   const deleteCostMutation = useDeleteMeasurementCost()
   const submitMeasurementMutation = useSubmitMeasurement()
+  const createMyCatalogItemMutation = useCreateMyCatalogItem()
 
   const [initialized, setInitialized] = useState(false)
-  const [title, setTitle] = useState("")
+  const [title, setTitle] = useState(() => (editId ? "" : "Sem Título"))
   const [date, setDate] = useState(
     () => new Date().toISOString().split("T")[0]
   )
-  const [location, setLocation] = useState("")
   const [notes, setNotes] = useState("")
   const [projectId, setProjectId] = useState("")
   const [clientId, setClientId] = useState("")
@@ -161,15 +173,50 @@ export function useMeasurementForm() {
     [availableProjects, projectId]
   )
 
-  // Catálogo unificado de serviços/materiais da empresa
+  // Catálogo pessoal do profissional (prioritário) + fallback do catálogo da empresa
   const { availableServices, catalogIdByServiceId } = useMemo(() => {
     const idMap = new Map<string, string | null>()
-    const companyItems = catalogPage?.items ?? []
+    const mapped: ServiceItem[] = []
+    const coveredCompanyIds = new Set<string>()
 
-    const mapped: ServiceItem[] = companyItems.map((cat) => {
+    if (hasPersonalCatalog) {
+      for (const mc of myCatalogItems) {
+        if (!mc.isActive) continue
+        if (mc.catalogItemId) {
+          coveredCompanyIds.add(mc.catalogItemId)
+        }
+        idMap.set(mc.id, mc.catalogItemId ?? null)
+        mapped.push({
+          id: mc.id,
+          catalogItemId: mc.catalogItemId,
+          source: "personal",
+          itemType: mc.itemType,
+          name: mc.effectiveName,
+          category: mc.category || "Outros",
+          unitId: mc.unit.id,
+          unitCode: mc.unit.code,
+          unitSymbol: mc.unit.symbol,
+          unit: normalizeMeasurementUnit(mc.unit.symbol || mc.unit.code),
+          basePrice: mc.unitPrice ?? 0,
+          complexityTags: mc.complexityTags,
+          description: mc.description ?? undefined,
+          isActive: mc.isActive,
+          createdAt: mc.createdAt,
+          updatedAt: mc.updatedAt,
+        })
+      }
+    }
+
+    const companyItems = catalogPage?.items ?? []
+    for (const cat of companyItems) {
+      if (hasPersonalCatalog && coveredCompanyIds.has(cat.id)) {
+        continue
+      }
       idMap.set(cat.id, cat.id)
-      return {
+      mapped.push({
         id: cat.id,
+        catalogItemId: cat.id,
+        source: "company",
         itemType: cat.itemType,
         name: cat.name,
         category: cat.category,
@@ -183,11 +230,11 @@ export function useMeasurementForm() {
         isActive: cat.isActive,
         createdAt: cat.createdAt,
         updatedAt: cat.updatedAt,
-      }
-    })
+      })
+    }
 
     return { availableServices: mapped, catalogIdByServiceId: idMap }
-  }, [catalogPage?.items])
+  }, [hasPersonalCatalog, myCatalogItems, catalogPage?.items])
 
   // Inicializa no modo edição a partir do detalhe real
   useEffect(() => {
@@ -195,7 +242,6 @@ export function useMeasurementForm() {
       const mapped = mapMeasurementDetailToView(existingDetail)
       setTitle(mapped.title)
       setDate(mapped.date.slice(0, 10))
-      setLocation(mapped.location || "")
       setNotes(existingDetail.notes || "")
       setProjectId(mapped.projectId || "")
       setClientId(mapped.clientId || "")
@@ -219,12 +265,9 @@ export function useMeasurementForm() {
         setProjectId(found.id)
         setClientId(found.clientId)
         setClientName(found.clientName)
-        if (!location.trim() && found.address) {
-          setLocation(found.address)
-        }
       }
     }
-  }, [preselectedProjectId, editId, projectId, availableProjects, location])
+  }, [preselectedProjectId, editId, projectId, availableProjects])
 
   // Pré-seleção via query string ?clientId=
   useEffect(() => {
@@ -240,16 +283,6 @@ export function useMeasurementForm() {
         setClientId(found.id)
         setClientName(found.companyName || found.name)
         setIsTeamContext(false)
-        if (!location.trim() && found.primaryAddress) {
-          const addr = [
-            found.primaryAddress.street,
-            found.primaryAddress.neighborhood,
-            found.primaryAddress.city,
-          ]
-            .filter(Boolean)
-            .join(", ")
-          if (addr) setLocation(addr)
-        }
       }
     }
   }, [
@@ -258,7 +291,6 @@ export function useMeasurementForm() {
     editId,
     clientId,
     clients,
-    location,
   ])
 
   const handleSelectProject = (newProjectId: string) => {
@@ -268,9 +300,6 @@ export function useMeasurementForm() {
     if (proj) {
       setClientId(proj.clientId)
       setClientName(proj.clientName)
-      if (!location.trim() && proj.address) {
-        setLocation(proj.address)
-      }
     }
     if (errors.project) {
       setErrors((prev) => {
@@ -310,6 +339,7 @@ export function useMeasurementForm() {
 
   const findScopeItem = (service: {
     id?: string
+    catalogItemId?: string | null
     name?: string
     serviceName?: string
     masterServiceId?: string
@@ -322,7 +352,7 @@ export function useMeasurementForm() {
       if (exact) return exact
     }
     const sName = service.name || service.serviceName || ""
-    const sId = service.masterServiceId || service.id
+    const sId = service.masterServiceId || service.catalogItemId || service.id
     return projectScopeItems.find(
       (s) =>
         (sId && s.catalogItemId === sId) ||
@@ -374,40 +404,54 @@ export function useMeasurementForm() {
     }, 0)
   }, [items])
 
+  const computeScopeExceedance = (
+    matchedScope: ProjectScopeItemView | undefined,
+    newQty = 1
+  ): {
+    isExceeded: boolean
+    exceededQuantity?: number
+    auditStatus: AuditStatus
+  } => {
+    if (!matchedScope) {
+      return { isExceeded: false, auditStatus: "not_required" }
+    }
+    const otherQty = scopeItemExecutions.get(matchedScope.id) || 0
+    const existingInForm = items
+      .filter(
+        (i) =>
+          !i.isOutOfScope &&
+          (i.projectScopeItemId === matchedScope.id ||
+            (matchedScope.catalogItemId &&
+              i.masterServiceId === matchedScope.catalogItemId) ||
+            i.serviceName.toLowerCase() ===
+              matchedScope.serviceName.toLowerCase())
+      )
+      .reduce((sum, i) => sum + i.quantity, 0)
+
+    const totalWithNew = otherQty + existingInForm + newQty
+    if (totalWithNew > matchedScope.maxQuantity) {
+      return {
+        isExceeded: true,
+        exceededQuantity: totalWithNew - matchedScope.maxQuantity,
+        auditStatus: "pending",
+      }
+    }
+    return { isExceeded: false, auditStatus: "not_required" }
+  }
+
   const addItemFromService = (service: ServiceItem, forceOutOfScope = false) => {
     if (isApproved) return
     const matchedScope = !forceOutOfScope ? findScopeItem(service) : undefined
+    const isItemOutOfScope =
+      forceOutOfScope || (projectScopeItems.length > 0 && !matchedScope)
 
-    let isExceeded = false
-    let exceededQuantity: number | undefined = undefined
-    let auditStatus: AuditStatus = "not_required"
+    const exceedance = isItemOutOfScope
+      ? { isExceeded: false, exceededQuantity: undefined, auditStatus: "pending" as AuditStatus }
+      : computeScopeExceedance(matchedScope, 1)
 
-    if (forceOutOfScope || (projectScopeItems.length > 0 && !matchedScope)) {
-      auditStatus = "pending"
-    } else if (matchedScope) {
-      const otherQty = scopeItemExecutions.get(matchedScope.id) || 0
-      const existingInForm = items
-        .filter(
-          (i) =>
-            !i.isOutOfScope &&
-            (i.projectScopeItemId === matchedScope.id ||
-              (i.masterServiceId &&
-                i.masterServiceId === matchedScope.catalogItemId) ||
-              i.serviceName.toLowerCase() ===
-                matchedScope.serviceName.toLowerCase())
-        )
-        .reduce((sum, i) => sum + i.quantity, 0)
-
-      const totalWithNew = otherQty + existingInForm + 1
-      if (totalWithNew > matchedScope.maxQuantity) {
-        isExceeded = true
-        exceededQuantity = totalWithNew - matchedScope.maxQuantity
-        auditStatus = "pending"
-      }
-    }
-
-    const basePrice =
-      matchedScope?.unitSalePrice && matchedScope.unitSalePrice > 0
+    const basePrice = hasPersonalCatalog
+      ? (service.basePrice ?? 0)
+      : matchedScope?.unitSalePrice && matchedScope.unitSalePrice > 0
         ? matchedScope.unitSalePrice
         : (service.basePrice ?? 0)
 
@@ -425,20 +469,17 @@ export function useMeasurementForm() {
       unitId: resolvedUnitId,
       itemType: matchedScope?.itemType || service.itemType || "labor",
       serviceName: service.name,
+      environment: matchedScope?.environment,
       materialName: "",
       unit: resolvedUnit,
       quantity: 1,
       unitPrice: basePrice,
       subtotal: calculateItemSubtotal(1, basePrice),
-      isOutOfScope:
-        forceOutOfScope || (projectScopeItems.length > 0 && !matchedScope),
-      isExceeded,
-      exceededQuantity,
-      exceededReason: isExceeded ? "client_additive" : undefined,
-      auditStatus:
-        forceOutOfScope || (projectScopeItems.length > 0 && !matchedScope)
-          ? "pending"
-          : auditStatus,
+      isOutOfScope: isItemOutOfScope,
+      isExceeded: exceedance.isExceeded,
+      exceededQuantity: exceedance.exceededQuantity,
+      exceededReason: exceedance.isExceeded ? "client_additive" : undefined,
+      auditStatus: exceedance.auditStatus,
     }
 
     setItems((prev) => [...prev, newItem])
@@ -451,13 +492,128 @@ export function useMeasurementForm() {
     }
   }
 
+  const addItemFromScope = async (
+    scopeItem: ProjectScopeItemView,
+    options: MeasurementScopeSelectOptions
+  ): Promise<boolean> => {
+    if (isApproved) return false
+
+    const resolvedUnitId =
+      options.companyCatalogItem?.unit.id ||
+      scopeItem.unitId ||
+      units.find((u) => u.code === scopeItem.unitCode)?.id ||
+      units[0]?.id ||
+      null
+
+    let importedMemberItemId: string | null = null
+
+    if (
+      options.importToMyCatalog &&
+      hasPersonalCatalog &&
+      scopeItem.catalogItemId
+    ) {
+      if (!resolvedUnitId) {
+        toast({
+          title: "Unidade de medida ausente",
+          description:
+            "Não foi possível identificar a unidade de medida para importar este serviço.",
+          variant: "destructive",
+        })
+        return false
+      }
+
+      try {
+        const created = await createMyCatalogItemMutation.mutateAsync({
+          itemType: scopeItem.itemType || "labor",
+          name: options.companyCatalogItem?.name || scopeItem.serviceName,
+          category: options.companyCatalogItem?.category?.trim() || "Outros",
+          unitId: resolvedUnitId,
+          unitPrice: options.unitPrice,
+          description:
+            options.companyCatalogItem?.description ??
+            scopeItem.description ??
+            null,
+          complexityTags: options.companyCatalogItem?.complexityTags ?? [],
+          catalogItemId: scopeItem.catalogItemId,
+        })
+        importedMemberItemId = created.id
+        toast({
+          title: "Serviço importado",
+          description: `"${created.effectiveName}" foi salvo no seu catálogo pessoal.`,
+        })
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 409) {
+          toast({
+            title: "Item já existente no catálogo",
+            description:
+              "Este serviço já constava no seu catálogo pessoal e foi vinculado à medição.",
+          })
+        } else {
+          const message =
+            error instanceof Error
+              ? error.message
+              : "Não foi possível importar este serviço para o seu catálogo."
+          toast({
+            title: "Erro ao importar serviço",
+            description: message,
+            variant: "destructive",
+          })
+          return false
+        }
+      }
+    }
+
+    const exceedance = computeScopeExceedance(scopeItem, 1)
+
+    const newItem: MeasurementServiceItem = {
+      id: `item-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      masterServiceId: scopeItem.catalogItemId ?? undefined,
+      serviceId:
+        importedMemberItemId ||
+        options.memberCatalogItemId ||
+        scopeItem.catalogItemId ||
+        scopeItem.id,
+      projectScopeItemId: scopeItem.id,
+      unitId: resolvedUnitId,
+      itemType: scopeItem.itemType || "labor",
+      serviceName: scopeItem.serviceName,
+      environment: scopeItem.environment,
+      materialName: "",
+      unit: normalizeMeasurementUnit(scopeItem.unit),
+      quantity: 1,
+      unitPrice: options.unitPrice,
+      subtotal: calculateItemSubtotal(1, options.unitPrice),
+      plannedQuantity: scopeItem.contractedQuantity,
+      contractedUnitPrice: hasPersonalCatalog ? null : scopeItem.unitSalePrice,
+      isOutOfScope: false,
+      isExceeded: exceedance.isExceeded,
+      exceededQuantity: exceedance.exceededQuantity,
+      exceededReason: exceedance.isExceeded ? "client_additive" : undefined,
+      auditStatus: exceedance.auditStatus,
+    }
+
+    setItems((prev) => [...prev, newItem])
+    if (errors.items) {
+      setErrors((prev) => {
+        const rest = { ...prev }
+        delete rest.items
+        return rest
+      })
+    }
+    return true
+  }
+
   const addOutOfScopeItem = (service: ServiceItem) => {
     addItemFromService(service, true)
   }
 
-  const addManualItem = (itemType: CatalogItemType = "labor") => {
+  const addManualItem = (
+    itemType: CatalogItemType = "labor",
+    forceOutOfScope?: boolean
+  ) => {
     if (isApproved) return
-    const isOutOfScopeContext = projectScopeItems.length > 0
+    const isOutOfScopeContext =
+      forceOutOfScope ?? projectScopeItems.length > 0
     const defaultUnitObj =
       itemType === "subcontract"
         ? units.find((u) => u.code === "diaria") || units[0]
@@ -794,7 +950,6 @@ export function useMeasurementForm() {
             leaderMembershipId: leaderMembershipId || null,
             title: title.trim(),
             referenceDate: date,
-            location: location.trim() || null,
             notes: operationalCosts.notes?.trim() || notes.trim() || null,
             isTeamContext: requiresProjectSelection ? true : isTeamContext,
             items: apiItems,
@@ -850,7 +1005,6 @@ export function useMeasurementForm() {
           leaderMembershipId: leaderMembershipId || null,
           title: title.trim(),
           referenceDate: date,
-          location: location.trim() || null,
           notes: operationalCosts.notes?.trim() || notes.trim() || null,
           isTeamContext: requiresProjectSelection ? true : isTeamContext,
           items: apiItems,
@@ -959,8 +1113,12 @@ export function useMeasurementForm() {
     isLoadingInitial:
       (Boolean(editId) && isLoadingDetail && !initialized) ||
       isLoadingProjects ||
-      isLoadingCatalog,
+      isLoadingCatalog ||
+      (hasPersonalCatalog && isLoadingMyCatalog),
     existingMeasurement,
+    hasPersonalCatalog,
+    myCatalogItems,
+    companyCatalogItems: catalogPage?.items ?? [],
     availableServices,
     units,
     tenantMembers,
@@ -971,8 +1129,6 @@ export function useMeasurementForm() {
     setTitle,
     date,
     setDate,
-    location,
-    setLocation,
     projectId,
     handleSelectProject,
     availableProjects,
@@ -991,6 +1147,7 @@ export function useMeasurementForm() {
     operationalCosts,
     errors,
     isSubmitting,
+    isImportingCatalogItem: createMyCatalogItemMutation.isPending,
     servicesTotal,
     laborTotal: typeBreakdown.labor,
     materialTotal: typeBreakdown.material,
@@ -1000,6 +1157,7 @@ export function useMeasurementForm() {
     costsTotal,
     grandTotal,
     addItemFromService,
+    addItemFromScope,
     addOutOfScopeItem,
     addManualItem,
     updateItem,

@@ -51,13 +51,11 @@ export function useMeasurements() {
         const matchTitle = item.title.toLowerCase().includes(q)
         const matchCode = (item.code || "").toLowerCase().includes(q)
         const matchClient = (item.clientName || "").toLowerCase().includes(q)
-        const matchLocation = (item.location || "").toLowerCase().includes(q)
         const matchProject = (item.projectTitle || "").toLowerCase().includes(q)
         if (
           !matchTitle &&
           !matchCode &&
           !matchClient &&
-          !matchLocation &&
           !matchProject
         ) {
           return false

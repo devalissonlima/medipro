@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react"
+import { useQueryClient } from "@tanstack/react-query"
 import { useNavigate, useParams, useSearchParams } from "react-router-dom"
 import {
   AlertCircle,
@@ -25,6 +26,7 @@ import { Select } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Textarea } from "@/components/ui/textarea"
 import { useToast } from "@/components/ui/use-toast"
+import { apiQueryKeys } from "@/hooks/api/queryKeys"
 import {
   useBudgetDetail,
   useCreateBudget,
@@ -56,6 +58,7 @@ interface BudgetFormItem {
   unitSalePrice: number
   unitCostPrice: number
   discountAmount: number
+  saveToCatalog?: boolean
 }
 
 function defaultValidDate() {
@@ -70,8 +73,10 @@ export function BudgetFormPage() {
   const navigate = useNavigate()
   const goBack = useSmartBack("/orcamentos")
   const { toast } = useToast()
+  const queryClient = useQueryClient()
 
   const user = useAuthStore((state) => state.user)
+  const activeTenantId = useAuthStore((state) => state.activeTenantId) || ""
   const isSupervisor = user?.role === "PROJECT_SUPERVISOR"
   const preselectedProjectId = searchParams.get("projectId") || ""
 
@@ -115,7 +120,7 @@ export function BudgetFormPage() {
   const [projectId, setProjectId] = useState(preselectedProjectId)
   const [clientId, setClientId] = useState("")
   const [clientAddressId, setClientAddressId] = useState("")
-  const [title, setTitle] = useState("")
+  const [title, setTitle] = useState(() => (editId ? "" : "Sem Título"))
   const [description, setDescription] = useState("")
   const [validUntil, setValidUntil] = useState(defaultValidDate())
   const [executionDeadline, setExecutionDeadline] = useState("10 dias úteis")
@@ -179,6 +184,7 @@ export function BudgetFormPage() {
           unitSalePrice: item.unitSalePrice,
           unitCostPrice: item.unitCostPrice ?? 0,
           discountAmount: item.discountAmount || 0,
+          saveToCatalog: false,
         }))
       )
       setInitialized(true)
@@ -204,7 +210,7 @@ export function BudgetFormPage() {
         setProjectId(proj.id)
         setClientId(proj.clientId)
         setBudgetType("additive")
-        if (!title) setTitle(`Aditivo - ${proj.title}`)
+        if (!title.trim()) setTitle(`Aditivo - ${proj.title}`)
       }
     }
   }, [editId, preselectedProjectId, projects, title])
@@ -307,6 +313,7 @@ export function BudgetFormPage() {
         unitSalePrice: cat.defaultUnitPrice ?? 0,
         unitCostPrice: 0,
         discountAmount: 0,
+        saveToCatalog: false,
       },
     ])
     setIsPickerOpen(false)
@@ -336,6 +343,7 @@ export function BudgetFormPage() {
         unitSalePrice: 0,
         unitCostPrice: 0,
         discountAmount: 0,
+        saveToCatalog: false,
       },
     ])
     setError(null)
@@ -419,13 +427,24 @@ export function BudgetFormPage() {
         unitCostPrice: isSupervisor ? 0 : Number(item.unitCostPrice) || 0,
         discountAmount: Number(item.discountAmount) || 0,
         sortOrder: idx + 1,
+        saveToCatalog: !item.catalogItemId && Boolean(item.saveToCatalog),
       })),
     }
+
+    const hasCatalogPromotion = items.some(
+      (i) => !i.catalogItemId && Boolean(i.saveToCatalog)
+    )
 
     try {
       const saved = editId
         ? await updateBudgetMutation.mutateAsync({ id: editId, data: payload })
         : await createBudgetMutation.mutateAsync(payload)
+
+      if (hasCatalogPromotion && activeTenantId) {
+        void queryClient.invalidateQueries({
+          queryKey: apiQueryKeys.catalog.all(activeTenantId),
+        })
+      }
 
       if (sendImmediately && !isSupervisor) {
         try {
@@ -952,6 +971,25 @@ export function BudgetFormPage() {
                           </div>
                         </div>
                       </div>
+
+                      {!item.catalogItemId && (
+                        <label className="inline-flex items-center gap-2 pt-1 text-[11px] font-medium text-slate-600 cursor-pointer select-none hover:text-slate-900">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(item.saveToCatalog)}
+                            disabled={isSubmitting}
+                            onChange={(e) =>
+                              handleUpdateItem(item.localId, {
+                                saveToCatalog: e.target.checked,
+                              })
+                            }
+                            className="h-3.5 w-3.5 rounded border-slate-300 text-amber-600 focus:ring-amber-500"
+                          />
+                          <span>
+                            Salvar este serviço no catálogo da empresa para futuras obras
+                          </span>
+                        </label>
+                      )}
                     </div>
                   )
                 })}

@@ -336,6 +336,24 @@ export const ProjectScopeBuilder: React.FC<ProjectScopeBuilderProps> = ({
                       />
                     </div>
                   </div>
+
+                  {!item.catalogItemId && (
+                    <label className="inline-flex items-center gap-2 pt-0.5 text-[11px] font-medium text-slate-600 cursor-pointer select-none hover:text-slate-900">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(item.saveToCatalog)}
+                        onChange={(e) =>
+                          handleUpdateItem(item.id, {
+                            saveToCatalog: e.target.checked,
+                          })
+                        }
+                        className="h-3.5 w-3.5 rounded border-slate-300 text-amber-600 focus:ring-amber-500"
+                      />
+                      <span>
+                        Salvar este serviço no catálogo da empresa para futuras obras
+                      </span>
+                    </label>
+                  )}
                 </div>
               )
             })}

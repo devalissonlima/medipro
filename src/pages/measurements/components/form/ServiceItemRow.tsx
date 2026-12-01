@@ -6,7 +6,7 @@ import { Select } from "@/components/ui/select"
 import { useMeasurementUnits } from "@/hooks/api/useCatalog"
 import type { MeasurementUnitResponse } from "@/types/api"
 import type { MeasurementServiceItem } from "@/types/measurement"
-import type { ProjectScopeItem } from "@/types/project"
+import type { ProjectScopeItemView } from "@/utils/projectMappers"
 import {
   CATALOG_ITEM_TYPE_BADGES,
   normalizeMeasurementUnit,
@@ -19,8 +19,9 @@ interface ServiceItemRowProps {
   index: number
   item: MeasurementServiceItem
   units?: MeasurementUnitResponse[]
-  scopeItem?: ProjectScopeItem
+  scopeItem?: ProjectScopeItemView
   otherExecutedInProject?: number
+  isPersonalRole?: boolean
   onUpdate: (
     itemId: string,
     field:
@@ -48,6 +49,7 @@ export function ServiceItemRow({
   units: propUnits,
   scopeItem,
   otherExecutedInProject = 0,
+  isPersonalRole = false,
   onUpdate,
   onUpdateAuditField,
   onRemove,
@@ -60,6 +62,7 @@ export function ServiceItemRow({
   const badgeInfo = CATALOG_ITEM_TYPE_BADGES[itemType]
   const normalizedUnit = normalizeMeasurementUnit(item.unit)
   const isLockedToScope = Boolean(scopeItem)
+  const isAdHocScope = Boolean(scopeItem && !scopeItem.catalogItemId)
 
   const matchedUnit = units.find(
     (u) =>
@@ -92,8 +95,15 @@ export function ServiceItemRow({
             {normalizedUnit}
           </Badge>
           {scopeItem && (
-            <Badge className="bg-blue-50 text-blue-700 border-blue-200 text-[10px] font-semibold">
-              Item de Escopo
+            <Badge
+              variant="outline"
+              className={
+                isAdHocScope
+                  ? "bg-indigo-50 text-indigo-700 border-indigo-200 text-[10px] font-semibold"
+                  : "bg-blue-50 text-blue-700 border-blue-200 text-[10px] font-semibold"
+              }
+            >
+              {isAdHocScope ? "Item do Projeto" : "Escopo (Catálogo)"}
             </Badge>
           )}
         </div>
@@ -220,7 +230,9 @@ export function ServiceItemRow({
 
           <div className="sm:col-span-3 space-y-1.5">
             <label className="text-xs font-semibold text-slate-700 block">
-              Valor por {normalizedUnit}
+              {isPersonalRole && isAdHocScope
+                ? `Meu Valor Unitário (${normalizedUnit})`
+                : `Valor por ${normalizedUnit}`}
             </label>
             <div className="relative">
               <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">
@@ -234,7 +246,11 @@ export function ServiceItemRow({
                 disabled={isReadOnly}
                 value={item.unitPrice === 0 ? "" : item.unitPrice}
                 onChange={(e) => onUpdate(item.id, "unitPrice", e.target.value)}
-                className="h-10 text-xs font-mono font-semibold text-slate-900 pl-9 bg-white"
+                className={`h-10 text-xs font-mono font-semibold text-slate-900 pl-9 ${
+                  isPersonalRole && isAdHocScope && item.unitPrice === 0
+                    ? "border-indigo-300 bg-indigo-50/40"
+                    : "bg-white"
+                }`}
               />
             </div>
           </div>

@@ -486,6 +486,7 @@ export interface MemberCatalogItemResponse {
   customName: string | null
   effectiveName: string
   itemType: CatalogItemType
+  category: string
   unit: MeasurementUnitResponse
   unitPrice: number
   complexityTags: string[]
@@ -533,6 +534,33 @@ export interface UpsertMemberCatalogItemRequest {
   description?: string | null
   complexityTags?: string[] | null
   isActive?: boolean
+  category?: string | null
+}
+
+export interface CreateMyCatalogItemRequest {
+  itemType: CatalogItemType
+  name: string
+  category: string
+  unitId: string
+  unitPrice: number
+  description?: string | null
+  complexityTags?: string[]
+  catalogItemId?: string | null
+}
+
+export interface UpdateMyCatalogItemRequest {
+  itemType: CatalogItemType
+  name: string
+  category: string
+  unitId: string
+  unitPrice: number
+  description?: string | null
+  complexityTags?: string[]
+  isActive?: boolean
+}
+
+export interface ImportCompanyCatalogRequest {
+  catalogItemIds?: string[] | null
 }
 
 // ==========================================
@@ -564,6 +592,8 @@ export interface BudgetItemRequest {
   unitCostPrice?: number
   discountAmount?: number
   sortOrder?: number | null
+  saveToCatalog?: boolean
+  catalogCategory?: string | null
 }
 
 export interface CreateBudgetRequest {
@@ -870,6 +900,8 @@ export interface ProjectScopeItemInput {
   unitSalePrice?: number | null
   unitCostPrice?: number | null
   sortOrder?: number | null
+  saveToCatalog?: boolean
+  catalogCategory?: string | null
 }
 
 export interface CreateProjectRequest {
@@ -1124,7 +1156,6 @@ export interface CreateMeasurementRequest {
   leaderMembershipId?: string | null
   title: string
   referenceDate: string
-  location?: string | null
   notes?: string | null
   isTeamContext: boolean
   items?: MeasurementItemInput[] | null
@@ -1139,7 +1170,6 @@ export interface UpdateMeasurementRequest {
   leaderMembershipId?: string | null
   title: string
   referenceDate: string
-  location?: string | null
   notes?: string | null
   isTeamContext: boolean
   items?: MeasurementItemInput[] | null
@@ -1184,7 +1214,6 @@ export interface MeasurementListItemResponse {
   leaderName: string | null
   title: string
   referenceDate: string
-  location: string | null
   isTeamContext: boolean
   status: MeasurementStatus
   servicesTotal: number | null
@@ -1248,6 +1277,7 @@ export interface MeasurementItemResponse {
   isExceeded: boolean
   exceedsPlannedQuantity: boolean
   plannedQuantity: number | null
+  contractedUnitPrice?: number | null
   previouslyMeasuredQuantity: number
   remainingPlannedQuantity: number | null
   elasticMaxQuantity: number | null
@@ -1295,7 +1325,6 @@ export interface MeasurementDetailResponse {
   leaderName: string | null
   title: string
   referenceDate: string
-  location: string | null
   notes: string | null
   isTeamContext: boolean
   status: MeasurementStatus

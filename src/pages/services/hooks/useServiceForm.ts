@@ -2,8 +2,10 @@ import { useEffect, useState } from "react"
 import { useToast } from "@/components/ui/use-toast"
 import {
   useCreateCatalogItem,
+  useCreateMyCatalogItem,
   useMeasurementUnits,
   useUpdateCatalogItem,
+  useUpdateMyCatalogItem,
 } from "@/hooks/api/useCatalog"
 import { getApiErrorMessage } from "@/lib/fetchApi"
 import type { CatalogItemType, ServiceItem } from "@/types/service"
@@ -11,18 +13,24 @@ import type { CatalogItemType, ServiceItem } from "@/types/service"
 interface UseServiceFormParams {
   open: boolean
   editingService: ServiceItem | null
+  mode?: "company" | "personal"
+  onSaved?: () => void
   onClose: () => void
 }
 
 export function useServiceForm({
   open,
   editingService,
+  mode = "company",
+  onSaved,
   onClose,
 }: UseServiceFormParams) {
   const { toast } = useToast()
   const { data: units = [] } = useMeasurementUnits()
-  const createMutation = useCreateCatalogItem()
-  const updateMutation = useUpdateCatalogItem()
+  const createCompanyMutation = useCreateCatalogItem()
+  const updateCompanyMutation = useUpdateCatalogItem()
+  const createMyMutation = useCreateMyCatalogItem()
+  const updateMyMutation = useUpdateMyCatalogItem()
 
   const [itemType, setItemType] = useState<CatalogItemType>("labor")
   const [name, setName] = useState("")
@@ -118,27 +126,58 @@ export function useServiceForm({
 
     const priceNum = parseFloat(basePrice.replace(",", "."))
 
-    const payload = {
-      itemType,
-      name: name.trim(),
-      category: category.trim(),
-      unitId,
-      defaultUnitPrice: priceNum,
-      complexityTags,
-      description: description.trim() || null,
-    }
-
     try {
-      if (editingService) {
-        await updateMutation.mutateAsync({
-          id: editingService.id,
-          data: payload,
-        })
-        toast({ title: "Item atualizado no catálogo" })
+      if (mode === "personal") {
+        if (editingService) {
+          await updateMyMutation.mutateAsync({
+            id: editingService.id,
+            data: {
+              itemType,
+              name: name.trim(),
+              category: category.trim(),
+              unitId,
+              unitPrice: priceNum,
+              complexityTags,
+              description: description.trim() || null,
+              isActive: editingService.isActive,
+            },
+          })
+          toast({ title: "Item atualizado no seu catálogo" })
+        } else {
+          await createMyMutation.mutateAsync({
+            itemType,
+            name: name.trim(),
+            category: category.trim(),
+            unitId,
+            unitPrice: priceNum,
+            complexityTags,
+            description: description.trim() || null,
+          })
+          toast({ title: "Item adicionado ao seu catálogo pessoal" })
+        }
       } else {
-        await createMutation.mutateAsync(payload)
-        toast({ title: "Item adicionado ao catálogo" })
+        const payload = {
+          itemType,
+          name: name.trim(),
+          category: category.trim(),
+          unitId,
+          defaultUnitPrice: priceNum,
+          complexityTags,
+          description: description.trim() || null,
+        }
+
+        if (editingService) {
+          await updateCompanyMutation.mutateAsync({
+            id: editingService.id,
+            data: payload,
+          })
+          toast({ title: "Item atualizado no catálogo" })
+        } else {
+          await createCompanyMutation.mutateAsync(payload)
+          toast({ title: "Item adicionado ao catálogo" })
+        }
       }
+      onSaved?.()
       onClose()
     } catch (error) {
       const msg = getApiErrorMessage(error, "Erro ao salvar item no catálogo.")
@@ -151,7 +190,11 @@ export function useServiceForm({
     }
   }
 
-  const isSubmitting = createMutation.isPending || updateMutation.isPending
+  const isSubmitting =
+    createCompanyMutation.isPending ||
+    updateCompanyMutation.isPending ||
+    createMyMutation.isPending ||
+    updateMyMutation.isPending
 
   return {
     isEditing: Boolean(editingService),

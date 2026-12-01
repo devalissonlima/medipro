@@ -63,6 +63,7 @@ export interface MeasurementServiceItem {
   subtotal: number
   payoutSubtotal?: number
   plannedQuantity?: number | null
+  contractedUnitPrice?: number | null
   previouslyMeasuredQuantity?: number
   remainingPlannedQuantity?: number | null
   elasticMaxQuantity?: number | null
@@ -101,7 +102,6 @@ export interface Measurement {
   code?: string
   title: string
   date: string
-  location?: string
   clientId?: string
   clientName?: string
   projectId?: string

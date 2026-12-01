@@ -5,15 +5,10 @@ import {
   ArrowLeft,
   Calendar,
   FolderKanban,
-  MapPin,
   Plus,
   Ruler,
   UserCheck,
 } from "lucide-react"
-import {
-  CatalogServicePickerModal,
-  type CatalogPickerItem,
-} from "@/components/shared/CatalogServicePickerModal"
 import { PageContainer } from "@/components/shared/PageContainer"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -22,7 +17,12 @@ import { Input } from "@/components/ui/input"
 import { Select } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useSmartBack } from "@/hooks/useSmartBack"
+import type { ProjectScopeItemView } from "@/utils/projectMappers"
 import { ClientSelector } from "./components/form/ClientSelector"
+import {
+  MeasurementItemPickerModal,
+  type MeasurementScopeSelectOptions,
+} from "./components/form/MeasurementItemPickerModal"
 import { OperationalCostsCard } from "./components/form/OperationalCostsCard"
 import { OutOfScopeServiceCard } from "./components/form/OutOfScopeServiceCard"
 import { ServiceItemRow } from "./components/form/ServiceItemRow"
@@ -38,6 +38,9 @@ export function NewMeasurementPage() {
     canSaveDraft,
     canFinalize,
     isLoadingInitial,
+    hasPersonalCatalog,
+    myCatalogItems,
+    companyCatalogItems,
     availableServices,
     units,
     tenantMembers,
@@ -48,8 +51,6 @@ export function NewMeasurementPage() {
     setTitle,
     date,
     setDate,
-    location,
-    setLocation,
     projectId,
     handleSelectProject,
     availableProjects,
@@ -67,6 +68,7 @@ export function NewMeasurementPage() {
     operationalCosts,
     errors,
     isSubmitting,
+    isImportingCatalogItem,
     servicesTotal,
     laborTotal,
     materialTotal,
@@ -76,6 +78,7 @@ export function NewMeasurementPage() {
     costsTotal,
     grandTotal,
     addItemFromService,
+    addItemFromScope,
     addOutOfScopeItem,
     addManualItem,
     updateItem,
@@ -86,84 +89,71 @@ export function NewMeasurementPage() {
     handleFinalizeAndShare,
   } = useMeasurementForm()
 
-  const [isServicePickerOpen, setIsServicePickerOpen] = useState(false)
-  const [isOutOfScopePickerOpen, setIsOutOfScopePickerOpen] = useState(false)
+  const [isItemPickerOpen, setIsItemPickerOpen] = useState(false)
+  const [pickerInitialTab, setPickerInitialTab] = useState<"scope" | "extras">(
+    "scope"
+  )
 
   const hasScope = projectScopeItems.length > 0
 
-  const inScopeCatalog = useMemo(() => {
-    if (!hasScope) return availableServices
-    return availableServices.filter((service) =>
-      projectScopeItems.some(
-        (scope) =>
-          (scope.catalogItemId && scope.catalogItemId === service.id) ||
-          scope.serviceName.toLowerCase() === service.name.toLowerCase()
-      )
-    )
-  }, [hasScope, availableServices, projectScopeItems])
-
-  const inScopePickerItems = useMemo<CatalogPickerItem[]>(() => {
-    return inScopeCatalog.map((service) => {
-      const matchedScope = findScopeItem(service)
-      const executed = matchedScope
-        ? scopeItemExecutions.get(matchedScope.id) || 0
-        : 0
-      const inForm = items
-        .filter(
-          (i) =>
-            !i.isOutOfScope &&
-            (i.projectScopeItemId === matchedScope?.id ||
-              (matchedScope?.catalogItemId &&
-                i.masterServiceId === matchedScope.catalogItemId) ||
-              i.serviceName.toLowerCase() === service.name.toLowerCase())
-        )
-        .reduce((sum, i) => sum + i.quantity, 0)
-      const remaining = matchedScope
-        ? Math.max(0, matchedScope.maxQuantity - executed - inForm)
-        : null
-
-      return {
-        id: service.id,
-        itemType: service.itemType || "labor",
-        name: service.name,
-        category: service.category,
-        unit: service.unit,
-        price: service.basePrice ?? 0,
-        description: service.description,
-        tags: service.complexityTags,
-        environment: matchedScope?.environment,
-        scopeRemaining: remaining,
-        scopeMax: matchedScope?.maxQuantity ?? null,
-        scopeUnit: matchedScope?.unit,
-      }
-    })
-  }, [inScopeCatalog, findScopeItem, scopeItemExecutions, items])
-
-  const outOfScopePickerItems = useMemo<CatalogPickerItem[]>(() => {
-    return availableServices.map((service) => ({
-      id: service.id,
-      itemType: service.itemType || "labor",
-      name: service.name,
-      category: service.category,
-      unit: service.unit,
-      price: service.basePrice ?? 0,
-      description: service.description,
-      tags: service.complexityTags,
-    }))
-  }, [availableServices])
-
-  const handleSelectService = (picked: CatalogPickerItem) => {
-    const service = availableServices.find((s) => s.id === picked.id)
-    if (!service) return
-    addItemFromService(service)
-    setIsServicePickerOpen(false)
+  const openItemPicker = (tab: "scope" | "extras") => {
+    setPickerInitialTab(hasScope ? tab : "extras")
+    setIsItemPickerOpen(true)
   }
 
-  const handleSelectOutOfScopeService = (picked: CatalogPickerItem) => {
-    const service = availableServices.find((s) => s.id === picked.id)
-    if (!service) return
-    addOutOfScopeItem(service)
-    setIsOutOfScopePickerOpen(false)
+  const scopeCatalogIndex = useMemo(() => {
+    const ids = new Set<string>()
+    const names = new Set<string>()
+    for (const scope of projectScopeItems) {
+      if (scope.catalogItemId) ids.add(scope.catalogItemId)
+      if (scope.serviceName) names.add(scope.serviceName.trim().toLowerCase())
+    }
+    return { ids, names }
+  }, [projectScopeItems])
+
+  const extraServices = useMemo(() => {
+    if (!hasScope) return availableServices
+    return availableServices.filter((service) => {
+      if (
+        service.catalogItemId &&
+        scopeCatalogIndex.ids.has(service.catalogItemId)
+      ) {
+        return false
+      }
+      if (scopeCatalogIndex.ids.has(service.id)) {
+        return false
+      }
+      if (scopeCatalogIndex.names.has(service.name.trim().toLowerCase())) {
+        return false
+      }
+      return true
+    })
+  }, [hasScope, availableServices, scopeCatalogIndex])
+
+  const alreadyAddedScopeIds = useMemo(() => {
+    const ids = new Set<string>()
+    for (const item of items) {
+      if (item.projectScopeItemId) ids.add(item.projectScopeItemId)
+    }
+    return ids
+  }, [items])
+
+  const alreadyAddedServiceIds = useMemo(() => {
+    const ids = new Set<string>()
+    for (const item of items) {
+      if (item.serviceId) ids.add(item.serviceId)
+    }
+    return ids
+  }, [items])
+
+  const handleSelectScopeItem = async (
+    scopeItem: ProjectScopeItemView,
+    options: MeasurementScopeSelectOptions
+  ) => {
+    const ok = await addItemFromScope(scopeItem, options)
+    if (ok) {
+      setIsItemPickerOpen(false)
+    }
   }
 
   if (isLoadingInitial) {
@@ -273,8 +263,8 @@ export function NewMeasurementPage() {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 pt-1">
-              <div className="sm:col-span-7 space-y-1.5">
+            <div className="grid grid-cols-1 gap-4 pt-1">
+              <div className="space-y-1.5">
                 {requiresProjectSelection ? (
                   <div className="space-y-1.5">
                     <label className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
@@ -394,20 +384,6 @@ export function NewMeasurementPage() {
                   </div>
                 )}
               </div>
-
-              <div className="sm:col-span-5 space-y-1.5">
-                <label className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
-                  <MapPin className="h-3.5 w-3.5 text-slate-400" />
-                  Local / Endereço da Obra (Opcional)
-                </label>
-                <Input
-                  placeholder="Ex: Condomínio Tamboré 10, Casa 42"
-                  value={location}
-                  disabled={isApproved}
-                  onChange={(e) => setLocation(e.target.value)}
-                  className="bg-white"
-                />
-              </div>
             </div>
           </CardContent>
         </Card>
@@ -438,21 +414,21 @@ export function NewMeasurementPage() {
                   <Button
                     type="button"
                     variant="outline"
-                    onClick={() => setIsOutOfScopePickerOpen(true)}
+                    onClick={() => openItemPicker("extras")}
                     className="gap-1.5 border-dashed border-amber-400 text-amber-900 bg-amber-50/60 hover:bg-amber-100 text-xs font-semibold h-9 px-3"
                   >
                     <Plus className="h-3.5 w-3.5 text-amber-600" />
-                    + Serviço Extra (Fora de Escopo)
+                    Serviço Extra (Fora de Escopo)
                   </Button>
                 )}
 
                 <Button
                   type="button"
-                  onClick={() => setIsServicePickerOpen(true)}
+                  onClick={() => openItemPicker("scope")}
                   className="gap-2 bg-slate-900 text-white hover:bg-slate-800 text-xs font-semibold h-9 px-3.5 shadow-sm"
                 >
                   <Plus className="h-4 w-4 text-amber-400" />
-                  Adicionar Serviço {hasScope ? "do Escopo" : ""}
+                  Adicionar Item {hasScope ? "(Escopo)" : ""}
                 </Button>
               </div>
             )}
@@ -493,11 +469,11 @@ export function NewMeasurementPage() {
                     <Button
                       type="button"
                       variant="outline"
-                      onClick={() => setIsServicePickerOpen(true)}
+                      onClick={() => openItemPicker("scope")}
                       className="text-xs border-slate-300 text-slate-800 hover:bg-slate-100 gap-1.5"
                     >
                       <Plus className="h-3.5 w-3.5" />
-                      Selecionar do Catálogo {hasScope ? "do Escopo" : ""}
+                      {hasScope ? "Adicionar do Escopo" : "Selecionar do Catálogo"}
                     </Button>
                     <Button
                       type="button"
@@ -512,7 +488,7 @@ export function NewMeasurementPage() {
                       <Button
                         type="button"
                         variant="outline"
-                        onClick={() => setIsOutOfScopePickerOpen(true)}
+                        onClick={() => openItemPicker("extras")}
                         className="text-xs border-dashed border-amber-400 text-amber-900 bg-amber-50/50 hover:bg-amber-100 gap-1.5"
                       >
                         <Plus className="h-3.5 w-3.5 text-amber-600" />
@@ -553,6 +529,7 @@ export function NewMeasurementPage() {
                       units={units}
                       scopeItem={matchedScope}
                       otherExecutedInProject={otherExecuted}
+                      isPersonalRole={hasPersonalCatalog}
                       onUpdate={updateItem}
                       onUpdateAuditField={updateItemAuditField}
                       onRemove={removeItem}
@@ -599,83 +576,31 @@ export function NewMeasurementPage() {
         </div>
       )}
 
-      <CatalogServicePickerModal
-        open={isServicePickerOpen}
-        onOpenChange={setIsServicePickerOpen}
-        title={
-          hasScope
-            ? "Serviços no Escopo da Obra"
-            : "Selecionar Item do Catálogo"
-        }
-        description={
-          hasScope
-            ? "Exibindo os itens previstos na planilha orçamentária do projeto separados por Mão de Obra, Materiais e Terceiros."
-            : "Navegue entre Mão de Obra, Materiais e Terceiros para lançar os itens executados."
-        }
-        items={inScopePickerItems}
-        onSelect={handleSelectService}
-        emptyContextAlert={
-          hasScope && inScopeCatalog.length === 0 ? (
-            <div className="rounded-xl border border-amber-200 bg-amber-50/80 p-6 text-center space-y-3">
-              <AlertTriangle className="h-7 w-7 text-amber-600 mx-auto" />
-              <div>
-                <h5 className="text-xs sm:text-sm font-bold text-amber-950">
-                  Nenhum serviço do catálogo coincide com o escopo desta obra
-                </h5>
-                <p className="text-[11px] sm:text-xs text-amber-900/80 mt-1 max-w-md mx-auto">
-                  Caso tenha executado um serviço extra não previsto na obra,
-                  você pode lançá-lo como item fora de escopo.
-                </p>
-              </div>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  setIsServicePickerOpen(false)
-                  setIsOutOfScopePickerOpen(true)
-                }}
-                className="text-xs border-amber-400 text-amber-950 bg-white hover:bg-amber-100 gap-1.5"
-              >
-                <Plus className="h-3.5 w-3.5 text-amber-600" />
-                Lançar Serviço Extra (Fora de Escopo)
-              </Button>
-            </div>
-          ) : undefined
-        }
-        footerAction={
-          hasScope
-            ? {
-                label: "+ Serviço Extra (Fora de Escopo)",
-                onClick: () => {
-                  setIsServicePickerOpen(false)
-                  setIsOutOfScopePickerOpen(true)
-                },
-              }
-            : {
-                label: "+ Adicionar Item Manual em Branco",
-                onClick: () => {
-                  setIsServicePickerOpen(false)
-                  addManualItem("labor")
-                },
-              }
-        }
-      />
-
-      <CatalogServicePickerModal
-        open={isOutOfScopePickerOpen}
-        onOpenChange={setIsOutOfScopePickerOpen}
-        variant="out-of-scope"
-        title="Lançar Serviço Extra (Fora de Escopo)"
-        description="Selecione o serviço, material ou diária do catálogo. Como este item não consta no escopo previsto da obra, será obrigatório anexar foto de evidência e justificativa detalhada."
-        items={outOfScopePickerItems}
-        onSelect={handleSelectOutOfScopeService}
-        footerAction={{
-          label: "+ Adicionar Item Manual em Branco",
-          onClick: () => {
-            setIsOutOfScopePickerOpen(false)
-            addManualItem("labor")
-          },
+      <MeasurementItemPickerModal
+        open={isItemPickerOpen}
+        onOpenChange={setIsItemPickerOpen}
+        initialTab={pickerInitialTab}
+        hasPersonalCatalog={hasPersonalCatalog}
+        projectScopeItems={projectScopeItems}
+        scopeExecutionMap={scopeItemExecutions}
+        myCatalogItems={myCatalogItems}
+        companyCatalogItems={companyCatalogItems}
+        extraServices={extraServices}
+        alreadyAddedScopeIds={alreadyAddedScopeIds}
+        alreadyAddedServiceIds={alreadyAddedServiceIds}
+        isSubmittingImport={isImportingCatalogItem}
+        onSelectScopeItem={handleSelectScopeItem}
+        onSelectExtraService={(service, isOutOfScope) => {
+          if (isOutOfScope) {
+            addOutOfScopeItem(service)
+          } else {
+            addItemFromService(service, false)
+          }
+          setIsItemPickerOpen(false)
+        }}
+        onAddManualExtra={(isOutOfScope) => {
+          addManualItem("labor", isOutOfScope)
+          setIsItemPickerOpen(false)
         }}
       />
     </div>

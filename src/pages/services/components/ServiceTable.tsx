@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { Pencil, Power, Trash2 } from "lucide-react"
+import { Check, Download, Pencil, Power, Trash2 } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -18,6 +18,9 @@ interface ServiceTableProps {
   services: ServiceItem[]
   canManage: boolean
   pendingActionId: string | null
+  showImportAction?: boolean
+  importedIds?: Set<string>
+  onImport?: (service: ServiceItem) => void
   onEdit: (service: ServiceItem) => void
   onToggleStatus: (service: ServiceItem) => void
   onDelete: (id: string) => void
@@ -38,11 +41,15 @@ export function ServiceTable({
   services,
   canManage,
   pendingActionId,
+  showImportAction = false,
+  importedIds,
+  onImport,
   onEdit,
   onToggleStatus,
   onDelete,
 }: ServiceTableProps) {
   const [deletingId, setDeletingId] = useState<string | null>(null)
+  const hasActionsColumn = canManage || showImportAction
 
   return (
     <div className="rounded-xl border border-slate-200/90 bg-white overflow-hidden shadow-xs">
@@ -64,8 +71,8 @@ export function ServiceTable({
             <TableHead className="font-semibold text-slate-700 text-xs">
               Variações / Tags
             </TableHead>
-            {canManage && (
-              <TableHead className="font-semibold text-slate-700 text-xs w-36 text-center">
+            {hasActionsColumn && (
+              <TableHead className="font-semibold text-slate-700 text-xs w-40 text-center">
                 Ações
               </TableHead>
             )}
@@ -157,7 +164,7 @@ export function ServiceTable({
                   </div>
                 </TableCell>
 
-                {canManage && (
+                {canManage ? (
                   <TableCell className="py-3.5 text-center">
                     {deletingId === service.id ? (
                       <div className="flex items-center justify-center gap-1 animate-in fade-in">
@@ -227,6 +234,34 @@ export function ServiceTable({
                       </div>
                     )}
                   </TableCell>
+                ) : (
+                  showImportAction && (
+                    <TableCell className="py-3.5 text-center">
+                      {importedIds?.has(service.id) ? (
+                        <Badge
+                          variant="outline"
+                          className="gap-1 bg-emerald-50 text-emerald-700 border-emerald-200 text-[10px] font-semibold"
+                        >
+                          <Check className="h-3 w-3" />
+                          No Meu Catálogo
+                        </Badge>
+                      ) : (
+                        onImport && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={isPending}
+                            onClick={() => onImport(service)}
+                            className="h-7 text-xs font-semibold gap-1 border-amber-300 text-amber-800 bg-amber-50/70 hover:bg-amber-100 px-2.5"
+                          >
+                            <Download className="h-3 w-3 text-amber-600" />
+                            <span>Importar</span>
+                          </Button>
+                        )
+                      )}
+                    </TableCell>
+                  )
                 )}
               </TableRow>
             )

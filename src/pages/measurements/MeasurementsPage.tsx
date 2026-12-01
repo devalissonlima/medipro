@@ -167,7 +167,7 @@ export function MeasurementsPage() {
           <div className="relative flex-1 max-w-md">
             <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400 pointer-events-none" />
             <Input
-              placeholder="Buscar por código, obra, cliente ou local..."
+              placeholder="Buscar por título, obra ou cliente..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="pl-9 pr-9 h-10 border-slate-200 bg-white shadow-2xs focus-visible:ring-amber-500 text-xs"

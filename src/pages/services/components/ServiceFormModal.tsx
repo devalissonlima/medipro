@@ -30,12 +30,16 @@ const SUGGESTED_TAGS = [
 interface ServiceFormModalProps {
   open: boolean
   editingService: ServiceItem | null
+  mode?: "company" | "personal"
+  onSaved?: () => void
   onClose: () => void
 }
 
 export function ServiceFormModal({
   open,
   editingService,
+  mode = "company",
+  onSaved,
   onClose,
 }: ServiceFormModalProps) {
   const {
@@ -61,7 +65,7 @@ export function ServiceFormModal({
     addTag,
     removeTag,
     handleSubmit,
-  } = useServiceForm({ open, editingService, onClose })
+  } = useServiceForm({ open, editingService, mode, onSaved, onClose })
 
   const selectedUnit = units.find((u) => u.id === unitId)
 
@@ -80,12 +84,22 @@ export function ServiceFormModal({
       >
         <DialogHeader className="px-5 pt-5 pb-4 sm:px-7 sm:pt-6 border-b border-slate-100 shrink-0 mb-0">
           <DialogTitle>
-            {isEditing ? "Editar Item do Catálogo" : "Novo Item do Catálogo"}
+            {isEditing
+              ? mode === "personal"
+                ? "Editar Item do Meu Catálogo"
+                : "Editar Item do Catálogo"
+              : mode === "personal"
+                ? "Novo Item no Meu Catálogo"
+                : "Novo Item do Catálogo"}
           </DialogTitle>
           <DialogDescription>
-            {isEditing
-              ? "Atualize preço base, unidade de cobrança e especificações técnicas."
-              : "Cadastre um serviço, material ou diária no catálogo unificado do workspace."}
+            {mode === "personal"
+              ? isEditing
+                ? "Personalize nome, unidade e o preço praticado por você neste item."
+                : "Cadastre um serviço, material ou diária no seu catálogo pessoal."
+              : isEditing
+                ? "Atualize preço base, unidade de cobrança e especificações técnicas."
+                : "Cadastre um serviço, material ou diária no catálogo unificado do workspace."}
           </DialogDescription>
         </DialogHeader>
 
@@ -242,8 +256,10 @@ export function ServiceFormModal({
                   <strong className="text-slate-700">
                     {selectedUnit.symbol}
                   </strong>
-                  . Ao alterar este valor, ele é atualizado automaticamente para
-                  toda a equipe no catálogo.
+                  .{" "}
+                  {mode === "personal"
+                    ? "Você pode definir o preço que desejar para as suas medições sem alterar o catálogo padrão da empresa."
+                    : "Ao alterar este valor, ele é atualizado automaticamente para toda a equipe no catálogo."}
                 </p>
               )}
             </div>

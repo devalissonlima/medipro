@@ -1,0 +1,24 @@
+services:
+  medipro-web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        VITE_ENV: ${VITE_ENV:-production}
+        VITE_MEDIPRO_API_URL: ${VITE_MEDIPRO_API_URL}
+        VITE_AUTH_API_URL: ${VITE_AUTH_API_URL}
+        VITE_AUTH_APP_CODE: ${VITE_AUTH_APP_CODE:-medipro-api}
+        VITE_REALTIME_URL: ${VITE_REALTIME_URL}
+        VITE_STORAGE_ENCRYPTION_KEY: ${VITE_STORAGE_ENCRYPTION_KEY}
+        VITE_STORAGE_NAMESPACE: ${VITE_STORAGE_NAMESPACE:-mp_sec_}
+        VITE_PAYLOAD_ENCRYPTION_KEY: ${VITE_PAYLOAD_ENCRYPTION_KEY:-}
+    image: medipro-web:latest
+    container_name: medipro-web
+    restart: unless-stopped
+    ports:
+      - "${HOST_BIND_IP:-127.0.0.1}:${HOST_PORT:-3000}:80"
+
+networks:
+  default:
+    name: ${DOCKER_NETWORK:-medipro_net}
+    external: true

@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from "react"
+import { useQueryClient } from "@tanstack/react-query"
 import {
   AlertTriangle,
   CheckCircle2,
@@ -24,7 +25,9 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Select } from "@/components/ui/select"
+import { apiQueryKeys } from "@/hooks/api/queryKeys"
 import { useCatalogItems, useMeasurementUnits } from "@/hooks/api/useCatalog"
+import { useAuthStore } from "@/stores/authStore"
 import type { ProjectScopeItemInput } from "@/types/api"
 import type { CatalogItemType } from "@/types/catalog"
 import type { ProjectScopeItemView } from "@/utils/projectMappers"
@@ -46,6 +49,9 @@ export const ProjectScopeTrackingCard: React.FC<
   onAddScopeItem,
   onDeleteScopeItem,
 }) => {
+  const queryClient = useQueryClient()
+  const activeTenantId = useAuthStore((s) => s.activeTenantId) || ""
+
   const [isAddModalOpen, setIsAddModalOpen] = useState(false)
   const [isPickerOpen, setIsPickerOpen] = useState(false)
 
@@ -57,6 +63,7 @@ export const ProjectScopeTrackingCard: React.FC<
   const [unitCode, setUnitCode] = useState("m2")
   const [contractedQuantity, setContractedQuantity] = useState("1")
   const [unitSalePrice, setUnitSalePrice] = useState("0")
+  const [saveToCatalog, setSaveToCatalog] = useState(false)
 
   const { data: catalogPage } = useCatalogItems(
     { page: 1, pageSize: 100, isActive: true },
@@ -92,6 +99,7 @@ export const ProjectScopeTrackingCard: React.FC<
     setUnitCode(defaultUnit?.code || "m2")
     setContractedQuantity("1")
     setUnitSalePrice("0")
+    setSaveToCatalog(false)
     setIsAddModalOpen(true)
   }
 
@@ -104,6 +112,7 @@ export const ProjectScopeTrackingCard: React.FC<
     setUnitId(cat.unit.id)
     setUnitCode(cat.unit.code)
     setUnitSalePrice(String(cat.defaultUnitPrice ?? 0))
+    setSaveToCatalog(false)
     setIsPickerOpen(false)
   }
 
@@ -114,6 +123,7 @@ export const ProjectScopeTrackingCard: React.FC<
     const qty = Math.max(0.01, parseFloat(contractedQuantity) || 0)
     const salePrice = Math.max(0, parseFloat(unitSalePrice) || 0)
     const fallbackUnit = units[0]
+    const shouldPromote = !catalogItemId && saveToCatalog
 
     const ok = await onAddScopeItem({
       catalogItemId,
@@ -126,8 +136,14 @@ export const ProjectScopeTrackingCard: React.FC<
       unitSalePrice: salePrice,
       unitCostPrice: 0,
       sortOrder: scopeItems.length + 1,
+      saveToCatalog: shouldPromote,
     })
     if (ok) {
+      if (shouldPromote && activeTenantId) {
+        void queryClient.invalidateQueries({
+          queryKey: apiQueryKeys.catalog.all(activeTenantId),
+        })
+      }
       setIsAddModalOpen(false)
     }
   }
@@ -414,6 +430,20 @@ export const ProjectScopeTrackingCard: React.FC<
                 placeholder="Ex: Cozinha / Torre A"
               />
             </div>
+
+            {!catalogItemId && (
+              <label className="inline-flex items-center gap-2 text-[11px] font-medium text-slate-600 cursor-pointer select-none hover:text-slate-900">
+                <input
+                  type="checkbox"
+                  checked={saveToCatalog}
+                  onChange={(e) => setSaveToCatalog(e.target.checked)}
+                  className="h-3.5 w-3.5 rounded border-slate-300 text-amber-600 focus:ring-amber-500"
+                />
+                <span>
+                  Salvar este serviço no catálogo da empresa para futuras obras
+                </span>
+              </label>
+            )}
 
             <DialogFooter className="gap-2 pt-2">
               <Button

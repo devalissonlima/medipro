@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react"
+import { useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "react-router-dom"
 import {
   ArrowLeft,
@@ -21,6 +22,7 @@ import { Select } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Textarea } from "@/components/ui/textarea"
 import { useToast } from "@/components/ui/use-toast"
+import { apiQueryKeys } from "@/hooks/api/queryKeys"
 import { useMeasurementUnits } from "@/hooks/api/useCatalog"
 import { useClientDetail, useClientsList } from "@/hooks/api/useClients"
 import { useCreateProject, useProjectFolders } from "@/hooks/api/useProjects"
@@ -38,8 +40,10 @@ export function NewProjectPage() {
   const navigate = useNavigate()
   const goBack = useSmartBack("/projetos")
   const { toast } = useToast()
+  const queryClient = useQueryClient()
 
   const user = useAuthStore((state) => state.user)
+  const activeTenantId = useAuthStore((state) => state.activeTenantId) || ""
   const isSolo = user?.role === "SOLO"
   const canCreate =
     user?.role === "MANAGER" ||
@@ -198,6 +202,10 @@ export function NewProjectPage() {
       ? Number(laborCostCap.replace(",", "."))
       : undefined
 
+    const hasCatalogPromotion = scopeItems.some(
+      (item) => !item.catalogItemId && Boolean(item.saveToCatalog)
+    )
+
     try {
       const created = await createProjectMutation.mutateAsync({
         folderId: folderId || null,
@@ -229,8 +237,15 @@ export function NewProjectPage() {
           unitSalePrice: Number(item.unitSalePrice) || 0,
           unitCostPrice: Number(item.unitCostPrice) || 0,
           sortOrder: idx + 1,
+          saveToCatalog: !item.catalogItemId && Boolean(item.saveToCatalog),
         })),
       })
+
+      if (hasCatalogPromotion && activeTenantId) {
+        void queryClient.invalidateQueries({
+          queryKey: apiQueryKeys.catalog.all(activeTenantId),
+        })
+      }
 
       toast({
         title: "Projeto criado com sucesso!",
