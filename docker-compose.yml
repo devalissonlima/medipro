@@ -16,7 +16,7 @@ services:
     container_name: medipro-web
     restart: unless-stopped
     ports:
-      - "${HOST_PORT:-3000}:3000"
+      - "${HOST_PORT:-3000}:80"
 
 networks:
   default:
