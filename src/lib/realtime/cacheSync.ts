@@ -960,6 +960,10 @@ export function applyRealtimeCrudEvent(
     }
 
     case "Client": {
+      if (user?.role === "MEMBER") {
+        break
+      }
+
       if (event.action === "deleted") {
         queryClient.removeQueries({
           queryKey: apiQueryKeys.clients.detail(event.tenantId, event.data.id),

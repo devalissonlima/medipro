@@ -112,11 +112,11 @@ export default function App() {
               <Route path="/orcamentos/:id/editar" element={<BudgetFormPage />} />
             </Route>
 
-            {/* Clientes: Todos os perfis (MEMBER vê somente leitura) */}
+            {/* Clientes: Apenas liderança e Solo (MEMBER visualiza apenas o cliente dentro dos projetos alocados) */}
             <Route
               element={
                 <ProtectedRoute
-                  allowedRoles={["MASTER", "MANAGER", "PROJECT_SUPERVISOR", "MEMBER", "SOLO"]}
+                  allowedRoles={["MASTER", "MANAGER", "PROJECT_SUPERVISOR", "SOLO"]}
                 />
               }
             >

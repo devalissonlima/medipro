@@ -6,12 +6,15 @@ import type {
   CatalogItemDetailResponse,
   CatalogItemListItemResponse,
   CreateCatalogItemRequest,
+  CreateMyCatalogItemRequest,
   GetCatalogItemsQuery,
+  ImportCompanyCatalogRequest,
   MeasurementUnitResponse,
   MemberCatalogItemResponse,
   PagedResult,
   UpdateCatalogItemRequest,
   UpdateCatalogItemStatusRequest,
+  UpdateMyCatalogItemRequest,
   UpsertMemberCatalogItemRequest,
 } from "@/types/api"
 
@@ -142,16 +145,119 @@ export function useDeleteCatalogItem() {
   })
 }
 
-export function useMyCatalogItems(enabled = true) {
+export function useMyCatalogItems(enabled = true, isActive?: boolean) {
   const activeTenantId = useAuthStore((s) => s.activeTenantId)
+  const baseKey = apiQueryKeys.catalog.myItems(activeTenantId || "")
   return useQuery({
-    queryKey: apiQueryKeys.catalog.myItems(activeTenantId || ""),
+    queryKey: isActive === undefined ? baseKey : [...baseKey, { isActive }],
     queryFn: ({ signal }) =>
       fetchApi<MemberCatalogItemResponse[]>({
         endpoint: "/api/catalog/members/me/items",
+        queryParams: isActive !== undefined ? { isActive } : undefined,
         signal,
       }),
     enabled: enabled && Boolean(activeTenantId),
+  })
+}
+
+export function useCreateMyCatalogItem() {
+  const qc = useQueryClient()
+  const activeTenantId = useAuthStore((s) => s.activeTenantId) || ""
+  return useMutation({
+    mutationFn: (payload: CreateMyCatalogItemRequest) =>
+      fetchApi<MemberCatalogItemResponse, CreateMyCatalogItemRequest>({
+        endpoint: "/api/catalog/members/me/items",
+        method: "POST",
+        bodyData: payload,
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({
+        queryKey: apiQueryKeys.catalog.myItems(activeTenantId),
+      })
+    },
+  })
+}
+
+export function useUpdateMyCatalogItem() {
+  const qc = useQueryClient()
+  const activeTenantId = useAuthStore((s) => s.activeTenantId) || ""
+  return useMutation({
+    mutationFn: ({
+      id,
+      data,
+    }: {
+      id: string
+      data: UpdateMyCatalogItemRequest
+    }) =>
+      fetchApi<MemberCatalogItemResponse, UpdateMyCatalogItemRequest>({
+        endpoint: `/api/catalog/members/me/items/${id}`,
+        method: "PUT",
+        bodyData: data,
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({
+        queryKey: apiQueryKeys.catalog.myItems(activeTenantId),
+      })
+    },
+  })
+}
+
+export function useUpdateMyCatalogItemStatus() {
+  const qc = useQueryClient()
+  const activeTenantId = useAuthStore((s) => s.activeTenantId) || ""
+  return useMutation({
+    mutationFn: ({
+      id,
+      data,
+    }: {
+      id: string
+      data: UpdateCatalogItemStatusRequest
+    }) =>
+      fetchApi<MemberCatalogItemResponse, UpdateCatalogItemStatusRequest>({
+        endpoint: `/api/catalog/members/me/items/${id}/status`,
+        method: "PATCH",
+        bodyData: data,
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({
+        queryKey: apiQueryKeys.catalog.myItems(activeTenantId),
+      })
+    },
+  })
+}
+
+export function useDeleteMyCatalogItem() {
+  const qc = useQueryClient()
+  const activeTenantId = useAuthStore((s) => s.activeTenantId) || ""
+  return useMutation({
+    mutationFn: (id: string) =>
+      fetchApi<void>({
+        endpoint: `/api/catalog/members/me/items/${id}`,
+        method: "DELETE",
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({
+        queryKey: apiQueryKeys.catalog.myItems(activeTenantId),
+      })
+    },
+  })
+}
+
+export function useImportCompanyCatalogItems() {
+  const qc = useQueryClient()
+  const activeTenantId = useAuthStore((s) => s.activeTenantId) || ""
+  return useMutation({
+    mutationFn: (payload: ImportCompanyCatalogRequest = {}) =>
+      fetchApi<MemberCatalogItemResponse[], ImportCompanyCatalogRequest>({
+        endpoint: "/api/catalog/members/me/items/import",
+        method: "POST",
+        bodyData: payload,
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({
+        queryKey: apiQueryKeys.catalog.myItems(activeTenantId),
+      })
+    },
   })
 }
 

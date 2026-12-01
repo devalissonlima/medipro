@@ -20,6 +20,8 @@ export type ServiceCategory =
 
 export interface ServiceItem {
   id: string
+  catalogItemId?: string | null
+  source?: "company" | "personal"
   itemType: CatalogItemType
   name: string
   category: string

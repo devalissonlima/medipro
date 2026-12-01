@@ -3,8 +3,10 @@ import { useNavigate } from "react-router-dom"
 import {
   Building2,
   Check,
+  Clock,
   Copy,
   Eye,
+  FileText,
   Lock,
   MoreHorizontal,
   Pencil,
@@ -28,9 +30,27 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { useAuthStore } from "@/stores/authStore"
 import type { Measurement } from "@/types/measurement"
 import { formatCurrency } from "@/utils/calculations"
+import { formatShortDatePtBr } from "@/utils/dateGrouping"
 import { MeasurementStatusBadge } from "./MeasurementStatusBadge"
+
+function formatLastActivityTimePtBr(
+  updatedAt?: string | null,
+  createdAt?: string | null
+): string | null {
+  const iso = updatedAt || createdAt
+  if (!iso) return null
+  const parsed = new Date(iso)
+  if (Number.isNaN(parsed.getTime())) return null
+
+  const day = String(parsed.getDate()).padStart(2, "0")
+  const month = String(parsed.getMonth() + 1).padStart(2, "0")
+  const hours = String(parsed.getHours()).padStart(2, "0")
+  const minutes = String(parsed.getMinutes()).padStart(2, "0")
+  return `${day}/${month} às ${hours}:${minutes}`
+}
 
 interface MeasurementTableProps {
   measurements: Measurement[]
@@ -54,6 +74,8 @@ export function MeasurementTable({
   onFinalize,
 }: MeasurementTableProps) {
   const navigate = useNavigate()
+  const user = useAuthStore((s) => s.user)
+  const isMember = user?.role === "MEMBER"
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const [copiedId, setCopiedId] = useState<string | null>(null)
 
@@ -77,8 +99,8 @@ export function MeasurementTable({
                 <TableHead className="font-semibold text-slate-700 text-xs">
                   Destinatário
                 </TableHead>
-                <TableHead className="font-semibold text-slate-700 text-xs w-28">
-                  Data
+                <TableHead className="font-semibold text-slate-700 text-xs w-36">
+                  Data / Atualização
                 </TableHead>
                 <TableHead className="font-semibold text-slate-700 text-xs text-center w-20">
                   Itens
@@ -89,7 +111,7 @@ export function MeasurementTable({
                 <TableHead className="font-semibold text-slate-700 text-xs w-36 text-center">
                   Status
                 </TableHead>
-                <TableHead className="font-semibold text-slate-700 text-xs w-36 text-center">
+                <TableHead className="font-semibold text-slate-700 text-xs w-40 text-center">
                   Ações
                 </TableHead>
               </TableRow>
@@ -107,6 +129,10 @@ export function MeasurementTable({
                 const isBusy = pendingActionId === measurement.id
                 const itemsCount =
                   measurement.itemsCount ?? measurement.items.length
+                const lastActivityTime = formatLastActivityTimePtBr(
+                  measurement.updatedAt,
+                  measurement.createdAt
+                )
 
                 return (
                   <TableRow
@@ -116,11 +142,6 @@ export function MeasurementTable({
                     <TableCell className="py-3.5">
                       <div className="space-y-0.5">
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          {measurement.code && (
-                            <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">
-                              {measurement.code}
-                            </span>
-                          )}
                           <Button
                             type="button"
                             variant="unstyled"
@@ -140,11 +161,9 @@ export function MeasurementTable({
                             </span>
                           )}
                         </div>
-                        {(measurement.projectTitle || measurement.location) && (
+                        {measurement.projectTitle && (
                           <p className="text-xs text-slate-500 line-clamp-1">
-                            {[measurement.projectTitle, measurement.location]
-                              .filter(Boolean)
-                              .join(" • ")}
+                            {measurement.projectTitle}
                           </p>
                         )}
                       </div>
@@ -161,8 +180,25 @@ export function MeasurementTable({
                       </div>
                     </TableCell>
 
-                    <TableCell className="py-3.5 text-xs text-slate-500 whitespace-nowrap">
-                      {measurement.date}
+                    <TableCell className="py-3.5 whitespace-nowrap">
+                      <div className="space-y-0.5">
+                        <span className="text-xs font-medium text-slate-700 block">
+                          {formatShortDatePtBr(measurement.date)}
+                        </span>
+                        {lastActivityTime && (
+                          <span
+                            className="inline-flex items-center gap-1 text-[11px] text-slate-400"
+                            title={
+                              measurement.updatedAt
+                                ? "Horário da última alteração"
+                                : "Horário de criação"
+                            }
+                          >
+                            <Clock className="h-3 w-3 shrink-0" />
+                            {lastActivityTime}
+                          </span>
+                        )}
+                      </div>
                     </TableCell>
 
                     <TableCell className="py-3.5 text-center">
@@ -209,7 +245,7 @@ export function MeasurementTable({
                           </Button>
                         </div>
                       ) : (
-                        <div className="flex items-center justify-center gap-1.5">
+                        <div className="flex items-center justify-center gap-1">
                           {isDraft && onFinalize && (
                             <Button
                               size="sm"
@@ -220,6 +256,20 @@ export function MeasurementTable({
                             >
                               <Check className="h-3.5 w-3.5" />
                               <span>{isBusy ? "..." : "Finalizar"}</span>
+                            </Button>
+                          )}
+
+                          {onOpenDetail && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => onOpenDetail(measurement)}
+                              className="h-8 w-8 text-slate-500 hover:text-amber-700 hover:bg-amber-50"
+                              title="Resumo Rápido"
+                              aria-label="Resumo Rápido"
+                            >
+                              <Eye className="h-4 w-4" />
                             </Button>
                           )}
 
@@ -235,21 +285,12 @@ export function MeasurementTable({
                               </Button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end" className="w-48">
-                              {onOpenDetail && (
-                                <DropdownMenuItem
-                                  onClick={() => onOpenDetail(measurement)}
-                                >
-                                  <Eye className="h-4 w-4 text-slate-500" />
-                                  <span>Resumo Rápido</span>
-                                </DropdownMenuItem>
-                              )}
-
                               <DropdownMenuItem
                                 onClick={() =>
                                   navigate(`/medicoes/${measurement.id}`)
                                 }
                               >
-                                <Eye className="h-4 w-4 text-slate-500" />
+                                <FileText className="h-4 w-4 text-slate-500" />
                                 <span>Visualizar Detalhes</span>
                               </DropdownMenuItem>
 
@@ -281,20 +322,22 @@ export function MeasurementTable({
                                 <span>Imprimir / PDF</span>
                               </DropdownMenuItem>
 
-                              <DropdownMenuItem
-                                onClick={() => handleCopy(measurement)}
-                              >
-                                {copiedId === measurement.id ? (
-                                  <Check className="h-4 w-4 text-emerald-600" />
-                                ) : (
-                                  <Copy className="h-4 w-4 text-slate-500" />
-                                )}
-                                <span>
-                                  {copiedId === measurement.id
-                                    ? "Link Copiado!"
-                                    : "Copiar Link Interno"}
-                                </span>
-                              </DropdownMenuItem>
+                              {!isMember && (
+                                <DropdownMenuItem
+                                  onClick={() => handleCopy(measurement)}
+                                >
+                                  {copiedId === measurement.id ? (
+                                    <Check className="h-4 w-4 text-emerald-600" />
+                                  ) : (
+                                    <Copy className="h-4 w-4 text-slate-500" />
+                                  )}
+                                  <span>
+                                    {copiedId === measurement.id
+                                      ? "Link Copiado!"
+                                      : "Copiar Link Interno"}
+                                  </span>
+                                </DropdownMenuItem>
+                              )}
 
                               {canDelete && (
                                 <>

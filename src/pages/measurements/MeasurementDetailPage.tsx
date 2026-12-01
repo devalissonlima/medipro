@@ -17,7 +17,6 @@ import {
   FolderKanban,
   Hotel,
   Lock,
-  MapPin,
   MoreHorizontal,
   Pencil,
   Printer,
@@ -327,15 +326,6 @@ export function MeasurementDetailPage() {
                 <Calendar className="h-3.5 w-3.5 text-slate-400 shrink-0" />
                 <span>{formatShortDatePtBr(measurement.date)}</span>
               </div>
-
-              {measurement.location && (
-                <div className="flex items-center gap-1.5 text-slate-500">
-                  <MapPin className="h-3.5 w-3.5 text-slate-400 shrink-0" />
-                  <span className="truncate max-w-[220px]">
-                    {measurement.location}
-                  </span>
-                </div>
-              )}
             </div>
           </div>
 
@@ -434,10 +424,12 @@ export function MeasurementDetailPage() {
                   <span>Exportar Planilha CSV</span>
                 </DropdownMenuItem>
 
-                <DropdownMenuItem onClick={handleCopyLink}>
-                  <Copy className="h-4 w-4 text-slate-500" />
-                  <span>Copiar Link Interno</span>
-                </DropdownMenuItem>
+                {user?.role !== "MEMBER" && (
+                  <DropdownMenuItem onClick={handleCopyLink}>
+                    <Copy className="h-4 w-4 text-slate-500" />
+                    <span>Copiar Link Interno</span>
+                  </DropdownMenuItem>
+                )}
 
                 {canEdit && (
                   <>
@@ -554,18 +546,6 @@ export function MeasurementDetailPage() {
                 </span>
               </p>
             </div>
-
-            {measurement.location && (
-              <div>
-                <span className="text-slate-400 block font-semibold text-[10px] uppercase tracking-wider">
-                  Localidade / Endereço:
-                </span>
-                <p className="text-slate-700 mt-0.5 flex items-start gap-1.5">
-                  <MapPin className="h-3.5 w-3.5 text-slate-400 shrink-0 mt-0.5" />
-                  <span>{measurement.location}</span>
-                </p>
-              </div>
-            )}
           </div>
         </div>
 
@@ -615,11 +595,25 @@ export function MeasurementDetailPage() {
                               <span className="font-medium text-slate-900">
                                 {item.serviceName}
                               </span>
-                              {item.isOutOfScope && (
+                              {item.isOutOfScope ? (
                                 <Badge className="bg-amber-100 text-amber-900 border-amber-300 text-[10px] font-bold uppercase">
                                   Fora de Escopo
                                 </Badge>
-                              )}
+                              ) : item.projectScopeItemId && !item.masterServiceId ? (
+                                <Badge
+                                  variant="outline"
+                                  className="bg-indigo-50 text-indigo-700 border-indigo-200 text-[10px] font-semibold"
+                                >
+                                  Item Avulso do Projeto
+                                </Badge>
+                              ) : item.projectScopeItemId && item.masterServiceId ? (
+                                <Badge
+                                  variant="outline"
+                                  className="bg-blue-50 text-blue-700 border-blue-200 text-[10px] font-semibold"
+                                >
+                                  Escopo (Catálogo)
+                                </Badge>
+                              ) : null}
                               {item.isExceeded && item.exceededQuantity ? (
                                 <Badge className="bg-orange-100 text-orange-900 border-orange-300 text-[10px] font-bold">
                                   Excedente: +{item.exceededQuantity.toFixed(2)}{" "}
@@ -646,6 +640,16 @@ export function MeasurementDetailPage() {
                             </div>
                             <div className="w-24 font-mono text-slate-700">
                               <span>{formatCurrency(item.unitPrice)}</span>
+                              {item.contractedUnitPrice != null &&
+                                (!item.masterServiceId ||
+                                  Math.abs(
+                                    item.contractedUnitPrice - item.unitPrice
+                                  ) > 0.005) && (
+                                  <span className="block text-[10px] text-slate-400">
+                                    Contratado:{" "}
+                                    {formatCurrency(item.contractedUnitPrice)}
+                                  </span>
+                                )}
                             </div>
                             <div className="w-28 font-mono font-bold text-slate-900">
                               <span>{formatCurrency(item.subtotal)}</span>

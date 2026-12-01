@@ -40,7 +40,10 @@ import { useToast } from "@/components/ui/use-toast"
 import { PROJECT_STATUS_CONFIG, type ProjectStatus } from "@/types/project"
 import { formatCurrency } from "@/utils/calculations"
 import {
+  getFolderCustomStyles,
   normalizeFolderColor,
+  resolveFolderColorHex,
+  type PresetFolderColor,
   type ProjectFolderColor,
   type ProjectFolderView,
   type ProjectView,
@@ -50,7 +53,7 @@ import { ProjectCard } from "./components/ProjectCard"
 import { useProjects } from "./hooks/useProjects"
 
 const FOLDER_COLOR_STYLES: Record<
-  ProjectFolderColor,
+  PresetFolderColor,
   { bg: string; icon: string; border: string; badge: string }
 > = {
   amber: {
@@ -86,7 +89,7 @@ const FOLDER_COLOR_STYLES: Record<
 }
 
 const FOLDER_COLOR_OPTIONS: {
-  id: ProjectFolderColor
+  id: PresetFolderColor
   label: string
   dotClass: string
 }[] = [
@@ -135,7 +138,8 @@ export function ProjectsPage() {
     null
   )
   const [folderName, setFolderName] = useState("")
-  const [folderColor, setFolderColor] = useState<ProjectFolderColor>("amber")
+  const [folderColor, setFolderColor] = useState<ProjectFolderColor>("#f59e0b")
+  const [folderHexInput, setFolderHexInput] = useState("#f59e0b")
 
   const [deletingFolderTarget, setDeletingFolderTarget] =
     useState<ProjectFolderView | null>(null)
@@ -169,14 +173,17 @@ export function ProjectsPage() {
   const openNewFolderModal = () => {
     setEditingFolder(null)
     setFolderName("")
-    setFolderColor("amber")
+    setFolderColor("#f59e0b")
+    setFolderHexInput("#f59e0b")
     setIsFolderModalOpen(true)
   }
 
   const openEditFolderModal = (folder: ProjectFolderView) => {
     setEditingFolder(folder)
     setFolderName(folder.name)
+    const resolvedHex = resolveFolderColorHex(folder.color)
     setFolderColor(normalizeFolderColor(folder.color))
+    setFolderHexInput(resolvedHex)
     setIsFolderModalOpen(true)
   }
 
@@ -428,8 +435,12 @@ export function ProjectsPage() {
                 const count = visibleProjects.filter(
                   (p) => p.folderId === folder.id
                 ).length
-                const style =
-                  FOLDER_COLOR_STYLES[normalizeFolderColor(folder.color)]
+                const normalizedColor = normalizeFolderColor(folder.color)
+                const presetStyle =
+                  FOLDER_COLOR_STYLES[normalizedColor as PresetFolderColor]
+                const customStyles = !presetStyle
+                  ? getFolderCustomStyles(folder.color)
+                  : null
 
                 return (
                   <div
@@ -443,11 +454,19 @@ export function ProjectsPage() {
                         openFolderRoute(folder.id)
                       }
                     }}
-                    className={`group relative rounded-xl border p-3.5 transition-all cursor-pointer flex items-center justify-between gap-2 ${style.bg} ${style.border}`}
+                    style={customStyles?.cardStyle}
+                    className={`group relative rounded-xl border p-3.5 transition-all cursor-pointer flex items-center justify-between gap-2 ${
+                      presetStyle
+                        ? `${presetStyle.bg} ${presetStyle.border}`
+                        : "hover:brightness-95"
+                    }`}
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <div
-                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${style.icon}`}
+                        style={customStyles?.iconStyle}
+                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${
+                          presetStyle ? presetStyle.icon : ""
+                        }`}
                       >
                         <Folder className="h-4 w-4" />
                       </div>
@@ -505,32 +524,49 @@ export function ProjectsPage() {
       )}
 
       <div className="space-y-4">
-        {selectedFolderId && (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-3">
-            <div className="flex items-center gap-2.5">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-100 text-amber-700">
-                <FolderOpen className="h-4 w-4" />
-              </div>
-              <div>
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-amber-800 block">
-                  Visualizando Pasta
-                </span>
-                <h2 className="text-sm font-bold text-slate-900">
-                  {currentFolder?.name || "Sem Pasta"}
-                </h2>
-              </div>
-            </div>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => openFolderRoute(null)}
-              className="h-8 text-xs bg-white border-amber-200 hover:bg-amber-100/60"
+        {selectedFolderId && (() => {
+          const customBanner = currentFolder
+            ? getFolderCustomStyles(currentFolder.color)
+            : null
+          return (
+            <div
+              style={customBanner?.bannerStyle}
+              className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 ${
+                customBanner
+                  ? ""
+                  : "border-amber-200 bg-amber-50/70"
+              }`}
             >
-              Ver Todos os Projetos
-            </Button>
-          </div>
-        )}
+              <div className="flex items-center gap-2.5">
+                <div
+                  style={customBanner?.iconStyle}
+                  className={`flex h-8 w-8 items-center justify-center rounded-lg ${
+                    customBanner ? "" : "bg-amber-100 text-amber-700"
+                  }`}
+                >
+                  <FolderOpen className="h-4 w-4" />
+                </div>
+                <div>
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-600 block">
+                    Visualizando Pasta
+                  </span>
+                  <h2 className="text-sm font-bold text-slate-900">
+                    {currentFolder?.name || "Sem Pasta"}
+                  </h2>
+                </div>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => openFolderRoute(null)}
+                className="h-8 text-xs bg-white border-slate-200 hover:bg-slate-50"
+              >
+                Ver Todos os Projetos
+              </Button>
+            </div>
+          )
+        })()}
 
         <div className="flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between bg-white p-3.5 rounded-xl border border-slate-200/90 shadow-2xs">
           <div className="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0">
@@ -692,28 +728,81 @@ export function ProjectsPage() {
               />
             </div>
 
-            <div className="space-y-2">
+            <div className="space-y-3">
               <label className="text-xs font-semibold text-slate-700 block">
                 Cor de Identificação
               </label>
               <div className="grid grid-cols-5 gap-2">
-                {FOLDER_COLOR_OPTIONS.map((opt) => (
-                  <Button
-                    key={opt.id}
-                    type="button"
-                    variant="unstyled"
-                    size="auto"
-                    onClick={() => setFolderColor(opt.id)}
-                    className={`flex flex-col items-center gap-1.5 rounded-lg border p-2 text-[11px] font-semibold transition-all ${
-                      folderColor === opt.id
-                        ? "border-slate-900 bg-slate-50 ring-2 ring-slate-900/10"
-                        : "border-slate-200 hover:bg-slate-50"
-                    }`}
-                  >
-                    <span className={`h-4 w-4 rounded-full ${opt.dotClass}`} />
-                    <span className="text-slate-700">{opt.label}</span>
-                  </Button>
-                ))}
+                {FOLDER_COLOR_OPTIONS.map((opt) => {
+                  const isSelected =
+                    folderColor === opt.id ||
+                    resolveFolderColorHex(folderColor).toLowerCase() ===
+                      resolveFolderColorHex(opt.id).toLowerCase()
+                  return (
+                    <Button
+                      key={opt.id}
+                      type="button"
+                      variant="unstyled"
+                      size="auto"
+                      onClick={() => {
+                        const hex = resolveFolderColorHex(opt.id)
+                        setFolderColor(opt.id)
+                        setFolderHexInput(hex)
+                      }}
+                      className={`flex flex-col items-center gap-1.5 rounded-lg border p-2 text-[11px] font-semibold transition-all ${
+                        isSelected
+                          ? "border-slate-900 bg-slate-50 ring-2 ring-slate-900/10"
+                          : "border-slate-200 hover:bg-slate-50"
+                      }`}
+                    >
+                      <span className={`h-4 w-4 rounded-full ${opt.dotClass}`} />
+                      <span className="text-slate-700">{opt.label}</span>
+                    </Button>
+                  )
+                })}
+              </div>
+
+              <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-2.5">
+                <label
+                  htmlFor="custom-folder-color"
+                  className="text-xs font-medium text-slate-600 shrink-0"
+                >
+                  Cor personalizada:
+                </label>
+                <input
+                  id="custom-folder-color"
+                  type="color"
+                  value={resolveFolderColorHex(folderColor)}
+                  onChange={(e) => {
+                    const hex = e.target.value.toLowerCase()
+                    setFolderColor(hex)
+                    setFolderHexInput(hex)
+                  }}
+                  className="h-8 w-10 cursor-pointer rounded border border-slate-300 bg-white p-0.5 shrink-0"
+                  aria-label="Selecionar cor personalizada da pasta"
+                />
+                <Input
+                  value={folderHexInput}
+                  onChange={(e) => {
+                    const raw = e.target.value
+                    setFolderHexInput(raw)
+                    const candidate = raw.startsWith("#") ? raw : `#${raw}`
+                    if (/^#[0-9a-f]{6}$/i.test(candidate)) {
+                      setFolderColor(candidate.toLowerCase())
+                    }
+                  }}
+                  placeholder="#f59e0b"
+                  maxLength={7}
+                  className="h-8 w-28 font-mono text-xs bg-white uppercase"
+                  aria-label="Código hexadecimal da cor da pasta"
+                />
+                <div
+                  style={getFolderCustomStyles(folderColor).iconStyle}
+                  className="ml-auto flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-black/5"
+                  title="Prévia da cor"
+                >
+                  <Folder className="h-4 w-4" />
+                </div>
               </div>
             </div>
 

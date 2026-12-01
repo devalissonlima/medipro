@@ -1,7 +1,6 @@
 import {
   Building2,
   Calendar,
-  MapPin,
   Pencil,
   Printer,
   Trash2,
@@ -10,7 +9,6 @@ import { Button } from "@/components/ui/button"
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -68,12 +66,6 @@ export function MeasurementDetailModal({
               <DialogTitle className="text-xl pt-1">
                 {measurement.title}
               </DialogTitle>
-              {measurement.location && (
-                <DialogDescription className="flex items-center gap-1.5 text-slate-600">
-                  <MapPin className="h-3.5 w-3.5 text-slate-400 shrink-0" />
-                  <span>{measurement.location}</span>
-                </DialogDescription>
-              )}
             </DialogHeader>
 
             <div className="space-y-4 py-2 max-h-[65vh] overflow-y-auto">

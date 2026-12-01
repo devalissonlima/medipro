@@ -5,7 +5,6 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
-  MapPin,
   RotateCcw,
 } from "lucide-react"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
@@ -104,13 +103,6 @@ export function MeasurementReviewRow({
             </div>
 
             <div className="flex flex-wrap items-center gap-3 mt-1 text-[11px] text-slate-500">
-              {measurement.location && (
-                <span className="flex items-center gap-1 truncate max-w-xs">
-                  <MapPin className="h-3 w-3 text-slate-400 shrink-0" />
-                  {measurement.location}
-                </span>
-              )}
-
               <span className="flex items-center gap-1">
                 <Calendar className="h-3 w-3 text-slate-400 shrink-0" />
                 {measurement.date}

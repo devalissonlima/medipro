@@ -167,11 +167,25 @@ export function MeasurementDetailView({
                             {item.serviceName}
                           </span>
                           <div className="flex flex-wrap items-center gap-1.5">
-                            {item.isOutOfScope && (
+                            {item.isOutOfScope ? (
                               <Badge className="bg-amber-100 text-amber-900 border-amber-300 text-[10px] font-bold uppercase">
                                 Fora de Escopo
                               </Badge>
-                            )}
+                            ) : item.projectScopeItemId && !item.masterServiceId ? (
+                              <Badge
+                                variant="outline"
+                                className="bg-indigo-50 text-indigo-700 border-indigo-200 text-[10px] font-semibold"
+                              >
+                                Item Avulso do Projeto
+                              </Badge>
+                            ) : item.projectScopeItemId && item.masterServiceId ? (
+                              <Badge
+                                variant="outline"
+                                className="bg-blue-50 text-blue-700 border-blue-200 text-[10px] font-semibold"
+                              >
+                                Escopo (Catálogo)
+                              </Badge>
+                            ) : null}
                             {item.isExceeded && item.exceededQuantity ? (
                               <Badge className="bg-orange-100 text-orange-900 border-orange-300 text-[10px] font-bold">
                                 Excedente: +{item.exceededQuantity.toFixed(2)}{" "}
@@ -197,6 +211,14 @@ export function MeasurementDetailView({
                       </td>
                       <td className="p-3 text-right font-mono text-slate-700">
                         <span>{formatCurrency(item.unitPrice)}</span>
+                        {item.contractedUnitPrice != null &&
+                          (!item.masterServiceId ||
+                            Math.abs(item.contractedUnitPrice - item.unitPrice) >
+                              0.005) && (
+                            <span className="block text-[10px] text-slate-400">
+                              Contratado: {formatCurrency(item.contractedUnitPrice)}
+                            </span>
+                          )}
                       </td>
                       <td className="p-3 text-right font-mono font-bold text-slate-900">
                         <span>{formatCurrency(item.subtotal)}</span>

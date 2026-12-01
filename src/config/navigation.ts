@@ -25,7 +25,7 @@ export const NAVIGATION_ITEMS: NavItem[] = [
     href: "/clientes",
     icon: Building2,
     description: "Obras, construtoras e clientes",
-    allowedRoles: ["MASTER", "MANAGER", "PROJECT_SUPERVISOR", "MEMBER", "SOLO"],
+    allowedRoles: ["MASTER", "MANAGER", "PROJECT_SUPERVISOR", "SOLO"],
   },
   {
     title: "Serviços",

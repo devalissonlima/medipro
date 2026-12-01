@@ -4,7 +4,6 @@ import {
   Building2,
   MapPin,
   File,
-  Users,
   ArrowRight,
   FolderInput,
   Calendar,
@@ -20,14 +19,13 @@ import { getProjectUrl } from "@/utils/projectRoutes"
 
 interface ProjectCardProps {
   project: ProjectView
-  isSolo: boolean
+  isSolo?: boolean
   canManageFolders?: boolean
   onRequestMoveFolder?: (project: ProjectView) => void
 }
 
 export const ProjectCard: React.FC<ProjectCardProps> = ({
   project,
-  isSolo,
   canManageFolders = false,
   onRequestMoveFolder,
 }) => {
@@ -36,7 +34,6 @@ export const ProjectCard: React.FC<ProjectCardProps> = ({
   const statusConfig =
     PROJECT_STATUS_CONFIG[project.status] || PROJECT_STATUS_CONFIG.planning
   const projectMeasurementsCount = project.measurementsCount ?? 0
-  const activeMembersCount = project.activeMembersCount ?? 0
 
   const handleOpenProject = () => {
     navigate(getProjectUrl(project, "dashboard"))
@@ -63,47 +60,30 @@ export const ProjectCard: React.FC<ProjectCardProps> = ({
 
       <CardContent className="p-5 flex-1 flex flex-col justify-between space-y-4">
         <div className="space-y-3">
-          <div className="flex items-start justify-between gap-2">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="inline-flex items-center rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-mono font-bold text-slate-700 border border-slate-200/70">
-                {project.code}
-              </span>
-              {project.folderName && (
-                <span className="inline-flex items-center rounded-md bg-amber-50/80 px-2 py-0.5 text-[10px] font-semibold text-amber-800 border border-amber-200/70">
-                  {project.folderName}
-                </span>
-              )}
-              {project.originBudgetId && (
-                <span className="inline-flex items-center rounded-md bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 border border-emerald-200/70">
-                  Via Orçamento
-                </span>
-              )}
-            </div>
+          <div className="flex items-center justify-between gap-2">
+            <Badge
+              variant="outline"
+              className={`text-[10px] font-bold px-2 py-0.5 border ${statusConfig.badgeClass}`}
+            >
+              {statusConfig.label}
+            </Badge>
 
-            <div className="flex items-center gap-1">
-              {canManageFolders && onRequestMoveFolder && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    onRequestMoveFolder(project)
-                  }}
-                  title="Mover projeto de pasta"
-                  aria-label="Mover projeto de pasta"
-                  className="h-7 w-7 text-slate-400 hover:text-amber-700 hover:bg-amber-50"
-                >
-                  <FolderInput className="h-3.5 w-3.5" />
-                </Button>
-              )}
-              <Badge
-                variant="outline"
-                className={`text-[10px] font-bold px-2 py-0.5 border ${statusConfig.badgeClass}`}
+            {canManageFolders && onRequestMoveFolder && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  onRequestMoveFolder(project)
+                }}
+                title="Mover projeto de pasta"
+                aria-label="Mover projeto de pasta"
+                className="h-7 w-7 text-slate-400 hover:text-amber-700 hover:bg-amber-50"
               >
-                {statusConfig.label}
-              </Badge>
-            </div>
+                <FolderInput className="h-3.5 w-3.5" />
+              </Button>
+            )}
           </div>
 
           <div>
@@ -161,20 +141,11 @@ export const ProjectCard: React.FC<ProjectCardProps> = ({
           )}
 
           <div className="flex items-center justify-between text-xs text-slate-500">
-            <div className="flex items-center gap-3">
-              <span className="flex items-center gap-1 font-medium text-slate-600">
-                <File className="h-3.5 w-3.5 text-slate-400" />
-                {projectMeasurementsCount}{" "}
-                {projectMeasurementsCount === 1 ? "medição" : "medições"}
-              </span>
-
-              {!isSolo && (
-                <span className="flex items-center gap-1 font-medium text-slate-600">
-                  <Users className="h-3.5 w-3.5 text-slate-400" />
-                  {activeMembersCount}/{project.maxMembers}
-                </span>
-              )}
-            </div>
+            <span className="flex items-center gap-1 font-medium text-slate-600">
+              <File className="h-3.5 w-3.5 text-slate-400" />
+              {projectMeasurementsCount}{" "}
+              {projectMeasurementsCount === 1 ? "medição" : "medições"}
+            </span>
 
             <span className="inline-flex items-center gap-1 text-xs font-bold text-amber-700 group-hover:translate-x-0.5 transition-transform">
               <span>Abrir</span>

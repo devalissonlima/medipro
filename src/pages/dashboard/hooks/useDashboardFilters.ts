@@ -124,8 +124,6 @@ export function useDashboardFilters() {
       if (query) {
         const matchesCode = (m.code || "").toLowerCase().includes(query)
         const matchesTitle = m.title.toLowerCase().includes(query)
-        const matchesLocation =
-          m.location?.toLowerCase().includes(query) || false
         const matchesMember =
           m.collaboratorName?.toLowerCase().includes(query) || false
         const matchesClient =
@@ -136,7 +134,6 @@ export function useDashboardFilters() {
         if (
           !matchesCode &&
           !matchesTitle &&
-          !matchesLocation &&
           !matchesMember &&
           !matchesClient &&
           !matchesProject

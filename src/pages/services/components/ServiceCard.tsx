@@ -1,8 +1,10 @@
 import { useState } from "react"
 import {
   AlertTriangle,
+  Check,
   ChevronDown,
   ChevronUp,
+  Download,
   Pencil,
   Power,
   Ruler,
@@ -19,6 +21,9 @@ interface ServiceCardProps {
   service: ServiceItem
   canManage: boolean
   isPendingAction: boolean
+  showImportAction?: boolean
+  isImported?: boolean
+  onImport?: (service: ServiceItem) => void
   onEdit: (service: ServiceItem) => void
   onToggleStatus: (service: ServiceItem) => void
   onDelete: (id: string) => void
@@ -39,6 +44,9 @@ export function ServiceCard({
   service,
   canManage,
   isPendingAction,
+  showImportAction = false,
+  isImported = false,
+  onImport,
   onEdit,
   onToggleStatus,
   onDelete,
@@ -163,7 +171,7 @@ export function ServiceCard({
         </div>
       </CardContent>
 
-      {canManage && (
+      {canManage ? (
         <CardFooter className="p-3 sm:p-4 pt-2 border-t border-slate-100 bg-slate-50/50 flex items-center justify-end gap-2">
           {showConfirmDelete ? (
             <div className="flex items-center justify-between w-full gap-2 animate-in fade-in">
@@ -238,6 +246,36 @@ export function ServiceCard({
             </div>
           )}
         </CardFooter>
+      ) : (
+        showImportAction && (
+          <CardFooter className="p-3 sm:p-4 pt-2 border-t border-slate-100 bg-slate-50/50 flex items-center justify-end">
+            {isImported ? (
+              <Badge
+                variant="outline"
+                className="gap-1 bg-emerald-50 text-emerald-700 border-emerald-200 text-[11px] font-semibold px-2.5 py-1"
+              >
+                <Check className="h-3.5 w-3.5" />
+                No Meu Catálogo
+              </Badge>
+            ) : (
+              onImport && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={isPendingAction}
+                  onClick={() => onImport(service)}
+                  className="h-8 text-xs font-semibold gap-1.5 border-amber-300 text-amber-800 bg-amber-50/70 hover:bg-amber-100"
+                >
+                  <Download className="h-3.5 w-3.5 text-amber-600" />
+                  <span>
+                    {isPendingAction ? "Importando..." : "Importar para Meu Catálogo"}
+                  </span>
+                </Button>
+              )
+            )}
+          </CardFooter>
+        )
       )}
     </Card>
   )

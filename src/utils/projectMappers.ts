@@ -14,12 +14,14 @@ import type {
 } from "@/types/project"
 import { normalizeMeasurementUnit } from "@/types/service"
 
-export type ProjectFolderColor =
+export type PresetFolderColor =
   | "amber"
   | "blue"
   | "emerald"
   | "purple"
   | "slate"
+
+export type ProjectFolderColor = string
 
 export interface ProjectFolderView extends ProjectFolder {
   color: ProjectFolderColor
@@ -83,9 +85,19 @@ export interface ProjectScopeDraftItem {
   maxQuantity: number
   unitSalePrice: number
   unitCostPrice: number
+  saveToCatalog?: boolean
+  catalogCategory?: string | null
 }
 
-const VALID_FOLDER_COLORS: ProjectFolderColor[] = [
+export const PRESET_FOLDER_COLOR_HEX: Record<PresetFolderColor, string> = {
+  amber: "#f59e0b",
+  blue: "#3b82f6",
+  emerald: "#10b981",
+  purple: "#a855f7",
+  slate: "#64748b",
+}
+
+const VALID_FOLDER_COLORS: PresetFolderColor[] = [
   "amber",
   "blue",
   "emerald",
@@ -93,13 +105,47 @@ const VALID_FOLDER_COLORS: ProjectFolderColor[] = [
   "slate",
 ]
 
+const HEX_COLOR_REGEX = /^#[0-9a-f]{6}$/i
+
 export function normalizeFolderColor(
   color?: string | null
 ): ProjectFolderColor {
-  if (color && VALID_FOLDER_COLORS.includes(color as ProjectFolderColor)) {
-    return color as ProjectFolderColor
+  if (!color) return "amber"
+  const trimmed = color.trim().toLowerCase()
+  if (VALID_FOLDER_COLORS.includes(trimmed as PresetFolderColor)) {
+    return trimmed
+  }
+  if (HEX_COLOR_REGEX.test(trimmed)) {
+    return trimmed
   }
   return "amber"
+}
+
+export function resolveFolderColorHex(color?: string | null): string {
+  const normalized = normalizeFolderColor(color)
+  if (HEX_COLOR_REGEX.test(normalized)) {
+    return normalized
+  }
+  return PRESET_FOLDER_COLOR_HEX[normalized as PresetFolderColor] || "#f59e0b"
+}
+
+export function getFolderCustomStyles(color?: string | null) {
+  const hex = resolveFolderColorHex(color)
+  return {
+    hex,
+    cardStyle: {
+      backgroundColor: `${hex}14`,
+      borderColor: `${hex}45`,
+    },
+    iconStyle: {
+      backgroundColor: `${hex}26`,
+      color: hex,
+    },
+    bannerStyle: {
+      backgroundColor: `${hex}14`,
+      borderColor: `${hex}45`,
+    },
+  }
 }
 
 export function mapProjectFolderToView(

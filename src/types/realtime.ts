@@ -220,7 +220,6 @@ export function toMeasurementListItem(
     leaderName: detail.leaderName,
     title: detail.title,
     referenceDate: detail.referenceDate,
-    location: detail.location,
     isTeamContext: detail.isTeamContext,
     status: detail.status,
     servicesTotal: detail.servicesTotal,
