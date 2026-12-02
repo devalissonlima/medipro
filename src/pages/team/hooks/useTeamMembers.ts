@@ -2,6 +2,7 @@ import { useMemo, useState } from "react"
 import { useToast } from "@/components/ui/use-toast"
 import {
   useCurrentTenant,
+  useResendMemberInvitation,
   useTenantMembers,
   useUpdateTenantMemberStatus,
 } from "@/hooks/api/useTenancy"
@@ -46,6 +47,7 @@ export function useTeamMembers() {
     pageSize: 100,
   })
   const updateStatusMutation = useUpdateTenantMemberStatus()
+  const resendInvitationMutation = useResendMemberInvitation()
 
   const [searchQuery, setSearchQuery] = useState("")
   const [statusFilter, setStatusFilter] = useState<TeamMemberStatus | "all">(
@@ -55,6 +57,9 @@ export function useTeamMembers() {
   const [editingMember, setEditingMember] = useState<TeamMember | null>(null)
   const [isLimitDialogOpen, setIsLimitDialogOpen] = useState(false)
   const [pendingStatusMemberId, setPendingStatusMemberId] = useState<
+    string | null
+  >(null)
+  const [resendingInviteMemberId, setResendingInviteMemberId] = useState<
     string | null
   >(null)
 
@@ -180,6 +185,25 @@ export function useTeamMembers() {
     }
   }
 
+  const resendInvitation = async (member: TeamMember) => {
+    setResendingInviteMemberId(member.id)
+    try {
+      await resendInvitationMutation.mutateAsync(member.id)
+      toast({
+        title: "Convite reenviado",
+        description: `Um novo link de aceite foi enviado para ${member.email}.`,
+      })
+    } catch (error) {
+      toast({
+        variant: "destructive",
+        title: "Erro ao reenviar convite",
+        description: getApiErrorMessage(error),
+      })
+    } finally {
+      setResendingInviteMemberId(null)
+    }
+  }
+
   const clearFilters = () => {
     setSearchQuery("")
     setStatusFilter("all")
@@ -200,10 +224,12 @@ export function useTeamMembers() {
     editingMember,
     isLimitDialogOpen,
     pendingStatusMemberId,
+    resendingInviteMemberId,
     openInviteModal,
     openEditModal,
     closeModals,
     changeMemberStatus,
+    resendInvitation,
     clearFilters,
   }
 }

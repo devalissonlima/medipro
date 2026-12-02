@@ -12,15 +12,19 @@ import { TeamMemberRow } from "./TeamMemberRow"
 interface TeamTableProps {
   members: TeamMember[]
   pendingStatusMemberId: string | null
+  resendingInviteMemberId: string | null
   onEdit: (member: TeamMember) => void
   onChangeStatus: (member: TeamMember, nextStatus: ApiTeamMemberStatus) => void
+  onResendInvitation: (member: TeamMember) => void
 }
 
 export function TeamTable({
   members,
   pendingStatusMemberId,
+  resendingInviteMemberId,
   onEdit,
   onChangeStatus,
+  onResendInvitation,
 }: TeamTableProps) {
   return (
     <div className="rounded-xl border border-slate-200/90 bg-white overflow-x-auto shadow-2xs">
@@ -51,8 +55,10 @@ export function TeamTable({
               key={member.id}
               member={member}
               isPendingStatus={pendingStatusMemberId === member.id}
+              isResendingInvite={resendingInviteMemberId === member.id}
               onEdit={onEdit}
               onChangeStatus={onChangeStatus}
+              onResendInvitation={onResendInvitation}
             />
           ))}
         </TableBody>

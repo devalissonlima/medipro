@@ -27,10 +27,12 @@ export function TeamPage() {
     editingMember,
     isLimitDialogOpen,
     pendingStatusMemberId,
+    resendingInviteMemberId,
     openInviteModal,
     openEditModal,
     closeModals,
     changeMemberStatus,
+    resendInvitation,
     clearFilters,
   } = useTeamMembers()
 
@@ -92,8 +94,10 @@ export function TeamPage() {
               <TeamTable
                 members={members}
                 pendingStatusMemberId={pendingStatusMemberId}
+                resendingInviteMemberId={resendingInviteMemberId}
                 onEdit={openEditModal}
                 onChangeStatus={changeMemberStatus}
+                onResendInvitation={resendInvitation}
               />
             </div>
           )}

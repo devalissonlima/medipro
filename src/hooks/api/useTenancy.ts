@@ -3,6 +3,7 @@ import { fetchApi } from "@/lib/fetchApi"
 import { useAuthStore } from "@/stores/authStore"
 import { apiQueryKeys } from "./queryKeys"
 import type {
+  AcceptTeamInvitationResponse,
   ActivityEventResponse,
   CreateTenantMemberRequest,
   CurrentTenantResponse,
@@ -11,7 +12,9 @@ import type {
   GetTenantMembersQuery,
   MemberRecentAccessResponse,
   PagedResult,
+  PublicTeamInvitationResponse,
   RecordRecentAccessRequest,
+  ResendTeamInvitationResponse,
   TenantMemberResponse,
   UpdateCurrentTenantRequest,
   UpdateTenantMemberRequest,
@@ -222,6 +225,52 @@ export function useRecordRecentAccess() {
       }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["tenancy", activeTenantId, "recent-accesses"] })
+    },
+  })
+}
+
+export function usePublicInvitation(token?: string | null) {
+  const cleanToken = token?.trim() || ""
+  return useQuery({
+    queryKey: ["tenancy", "invitation", cleanToken],
+    queryFn: ({ signal }) =>
+      fetchApi<PublicTeamInvitationResponse>({
+        endpoint: `/api/tenancy/invitations/${encodeURIComponent(cleanToken)}`,
+        isPublic: true,
+        signal,
+      }),
+    enabled: Boolean(cleanToken),
+    retry: false,
+  })
+}
+
+export function useAcceptInvitation() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (payload: { token: string; accessToken?: string }) =>
+      fetchApi<AcceptTeamInvitationResponse>({
+        endpoint: `/api/tenancy/invitations/${encodeURIComponent(payload.token.trim())}/accept`,
+        method: "POST",
+        accessTokenOverride: payload.accessToken,
+        skipTenantHeader: true,
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: apiQueryKeys.tenancy.workspaces })
+    },
+  })
+}
+
+export function useResendMemberInvitation() {
+  const qc = useQueryClient()
+  const activeTenantId = useAuthStore((s) => s.activeTenantId) || ""
+  return useMutation({
+    mutationFn: (membershipId: string) =>
+      fetchApi<ResendTeamInvitationResponse>({
+        endpoint: `/api/tenancy/members/${membershipId}/resend-invitation`,
+        method: "POST",
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["tenancy", activeTenantId, "members"] })
     },
   })
 }

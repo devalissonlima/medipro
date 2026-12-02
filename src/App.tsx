@@ -2,6 +2,7 @@ import { HashRouter, Routes, Route, Navigate } from "react-router-dom"
 import { ProtectedRoute } from "@/layouts/ProtectedRoute"
 import { AppLayout } from "@/layouts/AppLayout"
 import { LoginPage } from "@/pages/auth/LoginPage"
+import { InviteAcceptPage } from "@/pages/auth/InviteAcceptPage"
 import { WorkspaceSelectorPage } from "@/pages/auth/WorkspaceSelectorPage"
 import { HomePage } from "@/pages/home/HomePage"
 import { ServicesPage } from "@/pages/services/ServicesPage"
@@ -31,6 +32,7 @@ export default function App() {
       <Routes>
         {/* Rotas Públicas */}
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/convite/:token" element={<InviteAcceptPage />} />
         <Route path="/public/budgets/:token" element={<PublicBudgetPage />} />
         <Route path="/proposta/:token" element={<PublicBudgetPage />} />
 

@@ -5,6 +5,7 @@ import {
   MoreHorizontal,
   Pencil,
   Power,
+  Send,
   ShieldAlert,
   ShieldCheck,
   UserCheck,
@@ -31,15 +32,19 @@ import { formatShortDatePtBr } from "@/utils/dateGrouping"
 interface TeamMemberRowProps {
   member: TeamMember
   isPendingStatus: boolean
+  isResendingInvite: boolean
   onEdit: (member: TeamMember) => void
   onChangeStatus: (member: TeamMember, nextStatus: ApiTeamMemberStatus) => void
+  onResendInvitation: (member: TeamMember) => void
 }
 
 export function TeamMemberRow({
   member,
   isPendingStatus,
+  isResendingInvite,
   onEdit,
   onChangeStatus,
+  onResendInvitation,
 }: TeamMemberRowProps) {
   const initials = member.name
     .split(" ")
@@ -124,11 +129,25 @@ export function TeamMemberRow({
 
       <TableCell className="py-3.5 text-right">
         <div className="flex items-center justify-end gap-1">
+          {isInviteSent && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={isPendingStatus || isResendingInvite}
+              onClick={() => onResendInvitation(member)}
+              className="h-8 text-xs text-amber-800 border-amber-200 bg-amber-50/70 hover:bg-amber-100 gap-1 px-2.5"
+              title="Reenviar link de convite por e-mail"
+            >
+              <Send className="h-3.5 w-3.5" />
+              <span>{isResendingInvite ? "Enviando..." : "Reenviar convite"}</span>
+            </Button>
+          )}
           <Button
             type="button"
             variant="ghost"
             size="sm"
-            disabled={isPendingStatus}
+            disabled={isPendingStatus || isResendingInvite}
             onClick={() => onEdit(member)}
             className="h-8 text-xs text-slate-600 hover:text-slate-900 hover:bg-slate-100 gap-1 px-2.5"
           >

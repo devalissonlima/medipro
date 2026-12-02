@@ -19,6 +19,25 @@ export interface PagedResult<T> {
 // 1. Identity API (authentication-api)
 // ==========================================
 
+export interface RegisterRequest {
+  appCode: string
+  email: string
+  fullName: string
+  phone?: string | null
+  password: string
+}
+
+export interface RegisterResponse {
+  userId: string
+  email: string
+  fullName: string
+  phone: string | null
+  appCode: string
+  defaultTenantId: string | null
+  mfaEnabled: boolean
+  createdAt: string
+}
+
 export interface LoginRequest {
   appCode: string
   email: string
@@ -291,6 +310,30 @@ export interface UpdateTenantMemberRequest {
 
 export interface UpdateTenantMemberStatusRequest {
   status: ApiTeamMemberStatus
+}
+
+export interface PublicTeamInvitationResponse {
+  companyName: string
+  role: Exclude<UserRole, "MASTER" | "SOLO">
+  roleLabel: string
+  invitedName: string
+  invitedEmail: string
+  expiresAt: string
+  status: string
+}
+
+export interface AcceptTeamInvitationResponse {
+  tenantId: string
+  membershipId: string
+  role: Exclude<UserRole, "MASTER">
+  companyName: string
+}
+
+export interface ResendTeamInvitationResponse {
+  membershipId: string
+  invitationId: string
+  expiresAt: string
+  resendCount: number
 }
 
 export interface GetActivityEventsQuery {

@@ -21,6 +21,8 @@ export interface FetchApiOptions<TBody = unknown> {
   isPublic?: boolean
   encryptPayload?: boolean
   tenantIdOverride?: string
+  accessTokenOverride?: string
+  skipTenantHeader?: boolean
   signal?: AbortSignal
 }
 
@@ -389,12 +391,13 @@ async function executeFetch<TResponse, TBody = unknown>(
   headers.set("Accept", "application/json, application/problem+json")
 
   if (!isPublic) {
-    const accessToken = getSessionData<string>("accessToken")
+    const accessToken =
+      options.accessTokenOverride ?? getSessionData<string>("accessToken")
     if (accessToken) {
       headers.set("Authorization", `Bearer ${accessToken}`)
     }
 
-    if (!isAuthApi) {
+    if (!isAuthApi && !options.skipTenantHeader) {
       const tenantId =
         tenantIdOverride ?? getSessionData<string>("activeTenantId")
       if (tenantId) {
@@ -444,6 +447,7 @@ async function executeFetch<TResponse, TBody = unknown>(
   const canAttemptRefresh =
     response.status === 401 &&
     !isPublic &&
+    !options.accessTokenOverride &&
     !isRetryAfterRefresh &&
     !SKIP_REFRESH_ENDPOINTS.has(normalizedPath)
 

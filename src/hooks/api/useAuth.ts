@@ -12,6 +12,8 @@ import type {
   MessageResponse,
   MfaResendRequest,
   MfaVerifyRequest,
+  RegisterRequest,
+  RegisterResponse,
   ResetPasswordRequest,
   TokenResponse,
   UpdateMfaRequest,
@@ -29,6 +31,25 @@ export function useAuthMe(enabled = true) {
         signal,
       }),
     enabled: enabled && Boolean(getSessionData<string>("accessToken")),
+  })
+}
+
+export function useRegisterMutation() {
+  return useMutation({
+    mutationFn: (payload: Omit<RegisterRequest, "appCode">) =>
+      fetchApi<RegisterResponse, RegisterRequest>({
+        endpoint: "/api/auth/register",
+        method: "POST",
+        bodyData: {
+          appCode: ENV.authAppCode,
+          email: payload.email.trim(),
+          fullName: payload.fullName.trim(),
+          phone: payload.phone?.trim() || null,
+          password: payload.password,
+        },
+        isAuthApi: true,
+        isPublic: true,
+      }),
   })
 }
 

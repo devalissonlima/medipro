@@ -19,6 +19,23 @@ export const RECONNECT_DELAYS_MS = [0, 2000, 5000, 10000, 30000] as const
 const INITIAL_RETRY_DELAYS_MS = [2000, 5000, 10000, 15000, 30000] as const
 const STRICT_MODE_RELEASE_DELAY_MS = 100
 const JWT_EXPIRY_SKEW_SECONDS = 15
+const MAX_AUTH_RETRY_ATTEMPTS = 2
+
+function isUnauthorizedError(error: unknown): boolean {
+  if (
+    typeof error === "object" &&
+    error !== null &&
+    "statusCode" in error &&
+    (error as { statusCode?: unknown }).statusCode === 401
+  ) {
+    return true
+  }
+
+  return (
+    error instanceof Error &&
+    /\b401\b|Unauthorized/i.test(error.message)
+  )
+}
 
 function isJwtExpiringSoon(
   token: string,
@@ -82,6 +99,10 @@ class RealtimeConnectionManager {
   private stopTimer: ReturnType<typeof setTimeout> | null = null
   private retryTimer: ReturnType<typeof setTimeout> | null = null
   private retryAttempt = 0
+  private authRetryCount = 0
+  private attemptedRefreshForToken: string | null = null
+  private hasAttemptedRefreshInStreak = false
+  private isAttemptingSilentRefresh = false
   private hadStartFailure = false
   private lastParams: { tenantId: string; userId: string } | null = null
   private connectionState: RealtimeConnectionState = "disconnected"
@@ -169,6 +190,10 @@ class RealtimeConnectionManager {
       void this.teardownConnection()
     }
 
+    const currentToken =
+      useAuthStore.getState().accessToken ??
+      getSessionData<string>("accessToken")
+    const failedToken = currentToken ?? null
     const connection = this.buildConnection()
     this.connection = connection
     this.activeKey = key
@@ -182,6 +207,9 @@ class RealtimeConnectionManager {
         }
         this.setState("connected")
         this.retryAttempt = 0
+        this.authRetryCount = 0
+        this.attemptedRefreshForToken = null
+        this.hasAttemptedRefreshInStreak = false
         if (this.hadStartFailure) {
           this.hadStartFailure = false
           this.notifyReconnected()
@@ -200,8 +228,105 @@ class RealtimeConnectionManager {
             error instanceof Error ? error.message : "Erro desconhecido"
           )
         }
+
+        if (isUnauthorizedError(error)) {
+          if (
+            !this.hasAttemptedRefreshInStreak &&
+            failedToken &&
+            this.attemptedRefreshForToken !== failedToken
+          ) {
+            this.attemptedRefreshForToken = failedToken
+            this.hasAttemptedRefreshInStreak = true
+            void this.handleUnauthorizedStartFailure(params, failedToken)
+            return
+          }
+
+          this.recordUnauthorizedFailureAndMaybeRetry(params)
+          return
+        }
+
         this.scheduleInitialRetry(params)
       })
+  }
+
+  private async handleUnauthorizedStartFailure(
+    params: { tenantId: string; userId: string },
+    failedToken: string
+  ): Promise<void> {
+    this.isAttemptingSilentRefresh = true
+    let refreshed: string | null = null
+    try {
+      refreshed = await refreshAccessToken()
+    } finally {
+      this.isAttemptingSilentRefresh = false
+    }
+
+    if (
+      this.refCount <= 0 ||
+      this.lastParams?.tenantId !== params.tenantId ||
+      this.lastParams?.userId !== params.userId
+    ) {
+      return
+    }
+
+    const latestAuth = useAuthStore.getState()
+    if (
+      !latestAuth.isAuthenticated ||
+      latestAuth.activeTenantId !== params.tenantId ||
+      latestAuth.user?.id !== params.userId ||
+      !latestAuth.accessToken
+    ) {
+      return
+    }
+
+    if (refreshed && refreshed !== failedToken) {
+      this.authRetryCount = 0
+      if (!this.connection) {
+        this.startConnection(params)
+      }
+      return
+    }
+
+    this.recordUnauthorizedFailureAndMaybeRetry(params)
+  }
+
+  private recordUnauthorizedFailureAndMaybeRetry(params: {
+    tenantId: string
+    userId: string
+  }): void {
+    this.authRetryCount += 1
+    if (this.authRetryCount >= MAX_AUTH_RETRY_ATTEMPTS) {
+      if (ENV.env === "development") {
+        console.warn(
+          "[RealtimeGateway] Reconexão pausada após respostas 401 Unauthorized consecutivas. Aguardando atualização de token."
+        )
+      }
+      return
+    }
+
+    this.scheduleInitialRetry(params)
+  }
+
+  handleAccessTokenUpdated(): void {
+    if (this.isAttemptingSilentRefresh) {
+      return
+    }
+
+    this.authRetryCount = 0
+    this.attemptedRefreshForToken = null
+    this.hasAttemptedRefreshInStreak = false
+
+    if (this.refCount > 0 && !this.connection && this.lastParams) {
+      const latestAuth = useAuthStore.getState()
+      if (
+        latestAuth.isAuthenticated &&
+        latestAuth.activeTenantId === this.lastParams.tenantId &&
+        latestAuth.user?.id === this.lastParams.userId &&
+        latestAuth.accessToken
+      ) {
+        this.startConnection(this.lastParams)
+      }
+    }
   }
 
   private scheduleInitialRetry(params: {
@@ -282,6 +407,10 @@ class RealtimeConnectionManager {
     }
 
     this.retryAttempt = 0
+    this.authRetryCount = 0
+    this.attemptedRefreshForToken = null
+    this.hasAttemptedRefreshInStreak = false
+    this.isAttemptingSilentRefresh = false
     this.hadStartFailure = false
     this.lastParams = null
     this.refCount = 0
@@ -420,5 +549,10 @@ useAuthStore.subscribe((state, prevState) => {
     state.activeTenantId !== prevState.activeTenantId
   ) {
     void realtimeConnectionManager.disconnect()
+    return
+  }
+
+  if (state.accessToken && state.accessToken !== prevState.accessToken) {
+    realtimeConnectionManager.handleAccessTokenUpdated()
   }
 })
