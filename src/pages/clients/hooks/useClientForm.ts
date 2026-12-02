@@ -8,15 +8,20 @@ import {
 } from "@/hooks/api/useClients"
 import { getApiErrorMessage } from "@/lib/fetchApi"
 import type { Client, ClientType } from "@/types/client"
+import {
+  detectDocumentType,
+  isValidDocumentDigits,
+  isValidPhoneDigits,
+  maskDocument,
+  maskPhone,
+  onlyDigits,
+  type DocumentMaskType,
+} from "@/utils/masks"
 
 interface UseClientFormParams {
   open: boolean
   editingClient: Client | null
   onClose: () => void
-}
-
-function normalizePhoneDigits(raw: string): string {
-  return raw.replace(/\D/g, "")
 }
 
 export function useClientForm({
@@ -35,6 +40,7 @@ export function useClientForm({
   const [type, setType] = useState<ClientType>("residential")
   const [phone, setPhone] = useState("")
   const [email, setEmail] = useState("")
+  const [documentType, setDocumentType] = useState<DocumentMaskType>("cpf")
   const [document, setDocument] = useState("")
   const [street, setStreet] = useState("")
   const [number, setNumber] = useState("")
@@ -48,12 +54,14 @@ export function useClientForm({
     if (!open) return
 
     if (editingClient) {
+      const initialDocType = detectDocumentType(editingClient.document, "cpf")
       setName(editingClient.name)
       setCompanyName(editingClient.companyName || "")
       setType(editingClient.type || "residential")
-      setPhone(editingClient.phone || editingClient.whatsapp || "")
+      setPhone(maskPhone(editingClient.phone || editingClient.whatsapp || ""))
       setEmail(editingClient.email || "")
-      setDocument(editingClient.document || "")
+      setDocumentType(initialDocType)
+      setDocument(maskDocument(editingClient.document || "", initialDocType))
       setStreet(editingClient.address?.street || "")
       setNumber(editingClient.address?.number || "")
       setNeighborhood(editingClient.address?.neighborhood || "")
@@ -66,6 +74,7 @@ export function useClientForm({
       setType("residential")
       setPhone("")
       setEmail("")
+      setDocumentType("cpf")
       setDocument("")
       setStreet("")
       setNumber("")
@@ -77,6 +86,28 @@ export function useClientForm({
     setErrors({})
   }, [open, editingClient])
 
+  const handlePhoneChange = (value: string) => {
+    setPhone(maskPhone(value))
+    if (errors.phone) {
+      setErrors((prev) => ({ ...prev, phone: "" }))
+    }
+  }
+
+  const handleDocumentTypeChange = (nextType: DocumentMaskType) => {
+    setDocumentType(nextType)
+    setDocument((prev) => maskDocument(prev, nextType))
+    if (errors.document) {
+      setErrors((prev) => ({ ...prev, document: "" }))
+    }
+  }
+
+  const handleDocumentChange = (value: string) => {
+    setDocument(maskDocument(value, documentType))
+    if (errors.document) {
+      setErrors((prev) => ({ ...prev, document: "" }))
+    }
+  }
+
   const validate = (): boolean => {
     const newErrors: Record<string, string> = {}
 
@@ -84,15 +115,24 @@ export function useClientForm({
       newErrors.name = "O nome ou contato principal é obrigatório."
     }
 
-    const phoneDigits = normalizePhoneDigits(phone)
     if (!phone.trim()) {
       newErrors.phone = "O telefone / WhatsApp é obrigatório."
-    } else if (phoneDigits.length < 10) {
+    } else if (!isValidPhoneDigits(phone)) {
       newErrors.phone = "Informe DDD + número de telefone válido."
     }
 
     if (email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
       newErrors.email = "Formato de e-mail inválido."
+    }
+
+    if (
+      onlyDigits(document).length > 0 &&
+      !isValidDocumentDigits(document, documentType)
+    ) {
+      newErrors.document =
+        documentType === "cpf"
+          ? "CPF deve conter 11 dígitos."
+          : "CNPJ deve conter 14 dígitos."
     }
 
     setErrors(newErrors)
@@ -103,8 +143,8 @@ export function useClientForm({
     e.preventDefault()
     if (!validate()) return
 
-    const cleanPhone = normalizePhoneDigits(phone) || phone.trim()
-    const cleanDoc = document.trim() ? document.replace(/\D/g, "") : null
+    const cleanPhone = onlyDigits(phone) || phone.trim()
+    const cleanDoc = onlyDigits(document) || null
     const cleanCity = city.trim()
     const hasAddressInput = Boolean(
       cleanCity || street.trim() || number.trim() || neighborhood.trim()
@@ -213,11 +253,13 @@ export function useClientForm({
     type,
     setType,
     phone,
-    setPhone,
+    setPhone: handlePhoneChange,
     email,
     setEmail,
+    documentType,
+    handleDocumentTypeChange,
     document,
-    setDocument,
+    setDocument: handleDocumentChange,
     street,
     setStreet,
     number,

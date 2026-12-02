@@ -1,59 +1,88 @@
-import { useState } from "react"
-import { Layers, Palette } from "lucide-react"
+import { useSearchParams } from "react-router-dom"
+import {
+  Building2,
+  Layers,
+  Palette,
+  PenTool,
+  ShieldCheck,
+} from "lucide-react"
 import { BrandIdentityFormTab } from "@/components/shared/BrandIdentityFormTab"
 import { PageContainer } from "@/components/shared/PageContainer"
 import { PageHeader } from "@/components/shared/PageHeader"
 import { Button } from "@/components/ui/button"
 import { ServicesPage } from "@/pages/services/ServicesPage"
+import { WorkspacesSettingsTab } from "./components/WorkspacesSettingsTab"
 
-type SettingsTab = "branding" | "catalog"
+type SettingsTab =
+  | "branding"
+  | "signature"
+  | "policies"
+  | "catalog"
+  | "workspaces"
+
+const SETTINGS_TABS: Array<{
+  id: SettingsTab
+  label: string
+  icon: typeof Palette
+}> = [
+  { id: "branding", label: "Personalização", icon: Palette },
+  { id: "signature", label: "Assinatura", icon: PenTool },
+  { id: "policies", label: "Políticas e Termos", icon: ShieldCheck },
+  { id: "catalog", label: "Catálogo Geral de Serviços", icon: Layers },
+  { id: "workspaces", label: "Workspaces", icon: Building2 },
+]
+
+function isValidSettingsTab(value: string | null): value is SettingsTab {
+  return SETTINGS_TABS.some((tab) => tab.id === value)
+}
 
 export function SettingsPage() {
-  const [activeTab, setActiveTab] = useState<SettingsTab>("branding")
+  const [searchParams, setSearchParams] = useSearchParams()
+  const rawTab = searchParams.get("tab")
+  const activeTab: SettingsTab = isValidSettingsTab(rawTab) ? rawTab : "branding"
+
+  const handleSelectTab = (tab: SettingsTab) => {
+    setSearchParams(tab === "branding" ? {} : { tab }, { replace: true })
+  }
 
   return (
     <PageContainer className="space-y-6 pb-20">
       <PageHeader
         title="Configurações do Workspace"
-        description="Identidade visual timbrada, assinatura digital oficial, políticas de medição e catálogo base de serviços."
+        description="Personalização timbrada, assinatura digital oficial, políticas operacionais, catálogo geral e workspaces."
       />
 
       <div className="border-b border-slate-200">
         <nav className="-mb-px flex space-x-6 overflow-x-auto">
-          <Button
-            type="button"
-            variant="unstyled"
-            size="auto"
-            onClick={() => setActiveTab("branding")}
-            className={`flex items-center gap-2 py-3 px-1 border-b-2 font-semibold text-xs transition-colors shrink-0 ${
-              activeTab === "branding"
-                ? "border-amber-500 text-slate-900"
-                : "border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300"
-            }`}
-          >
-            <Palette className="h-4 w-4 text-amber-500" />
-            <span>Identidade, Assinatura &amp; Políticas</span>
-          </Button>
-
-          <Button
-            type="button"
-            variant="unstyled"
-            size="auto"
-            onClick={() => setActiveTab("catalog")}
-            className={`flex items-center gap-2 py-3 px-1 border-b-2 font-semibold text-xs transition-colors shrink-0 ${
-              activeTab === "catalog"
-                ? "border-amber-500 text-slate-900"
-                : "border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300"
-            }`}
-          >
-            <Layers className="h-4 w-4 text-amber-500" />
-            <span>Catálogo Geral de Serviços</span>
-          </Button>
+          {SETTINGS_TABS.map((tab) => {
+            const Icon = tab.icon
+            const isActive = activeTab === tab.id
+            return (
+              <Button
+                key={tab.id}
+                type="button"
+                variant="unstyled"
+                size="auto"
+                onClick={() => handleSelectTab(tab.id)}
+                className={`flex items-center gap-2 py-3 px-1 border-b-2 font-semibold text-xs transition-colors shrink-0 ${
+                  isActive
+                    ? "border-amber-500 text-slate-900"
+                    : "border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300"
+                }`}
+              >
+                <Icon className="h-4 w-4 text-amber-500" />
+                <span>{tab.label}</span>
+              </Button>
+            )
+          })}
         </nav>
       </div>
 
-      {activeTab === "branding" && <BrandIdentityFormTab />}
+      {activeTab === "branding" && <BrandIdentityFormTab section="branding" />}
+      {activeTab === "signature" && <BrandIdentityFormTab section="signature" />}
+      {activeTab === "policies" && <BrandIdentityFormTab section="policies" />}
       {activeTab === "catalog" && <ServicesPage embedded />}
+      {activeTab === "workspaces" && <WorkspacesSettingsTab />}
     </PageContainer>
   )
 }

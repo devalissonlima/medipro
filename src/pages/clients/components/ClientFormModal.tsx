@@ -46,6 +46,8 @@ export function ClientFormModal({
     setPhone,
     email,
     setEmail,
+    documentType,
+    handleDocumentTypeChange,
     document,
     setDocument,
     street,
@@ -167,6 +169,7 @@ export function ClientFormModal({
               <Input
                 placeholder="(11) 98765-4321"
                 value={phone}
+                maxLength={15}
                 disabled={isSubmitting}
                 onChange={(e) => setPhone(e.target.value)}
                 className={
@@ -208,17 +211,61 @@ export function ClientFormModal({
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
-              <CreditCard className="h-3.5 w-3.5 text-slate-400" />
-              Documento (CPF ou CNPJ - Opcional)
-            </label>
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
+                <CreditCard className="h-3.5 w-3.5 text-slate-400" />
+                Documento ({documentType === "cpf" ? "CPF" : "CNPJ"} - Opcional)
+              </label>
+              <div className="inline-flex items-center rounded-lg bg-slate-100 p-0.5 text-[11px] font-medium border border-slate-200">
+                <Button
+                  type="button"
+                  variant="unstyled"
+                  size="auto"
+                  disabled={isSubmitting}
+                  onClick={() => handleDocumentTypeChange("cpf")}
+                  className={`px-2.5 py-0.5 rounded-md transition-all ${
+                    documentType === "cpf"
+                      ? "bg-white text-slate-900 shadow-2xs font-bold"
+                      : "text-slate-500 hover:text-slate-800"
+                  }`}
+                >
+                  CPF
+                </Button>
+                <Button
+                  type="button"
+                  variant="unstyled"
+                  size="auto"
+                  disabled={isSubmitting}
+                  onClick={() => handleDocumentTypeChange("cnpj")}
+                  className={`px-2.5 py-0.5 rounded-md transition-all ${
+                    documentType === "cnpj"
+                      ? "bg-white text-slate-900 shadow-2xs font-bold"
+                      : "text-slate-500 hover:text-slate-800"
+                  }`}
+                >
+                  CNPJ
+                </Button>
+              </div>
+            </div>
             <Input
-              placeholder="000.000.000-00 ou 00.000.000/0001-00"
+              placeholder={
+                documentType === "cpf" ? "000.000.000-00" : "00.000.000/0001-00"
+              }
               value={document}
+              maxLength={documentType === "cpf" ? 14 : 18}
               disabled={isSubmitting}
               onChange={(e) => setDocument(e.target.value)}
-              className="text-xs font-mono"
+              className={`text-xs font-mono ${
+                errors.document
+                  ? "border-rose-400 focus-visible:ring-rose-400"
+                  : ""
+              }`}
             />
+            {errors.document && (
+              <p className="text-[11px] text-rose-500 font-medium">
+                {errors.document}
+              </p>
+            )}
           </div>
 
           <div className="space-y-2 pt-1 border-t border-slate-100">

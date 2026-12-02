@@ -55,6 +55,7 @@ export function NewMeasurementPage() {
     handleSelectProject,
     availableProjects,
     requiresProjectSelection,
+    selectedProject,
     projectScopeItems,
     scopeItemExecutions,
     findScopeItem,
@@ -299,6 +300,24 @@ export function NewMeasurementPage() {
                         {errors.project}
                       </p>
                     )}
+                    {selectedProject && selectedProject.status !== "active" && (
+                      <div className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-2.5 text-[11px] text-amber-900">
+                        <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
+                        <span>
+                          Esta obra está{" "}
+                          <strong>
+                            {selectedProject.status === "planning"
+                              ? "Em Planejamento"
+                              : selectedProject.status === "paused"
+                                ? "Pausada"
+                                : selectedProject.status === "completed"
+                                  ? "Concluída"
+                                  : "Cancelada"}
+                          </strong>
+                          . Você pode montar e salvar como <strong>Rascunho</strong>, mas o envio oficial só será liberado quando a obra estiver Em Execução.
+                        </span>
+                      </div>
+                    )}
                     {clientName && (
                       <p className="text-[11px] text-slate-500">
                         Cliente da obra:{" "}
@@ -329,6 +348,24 @@ export function NewMeasurementPage() {
                             </option>
                           ))}
                         </Select>
+                        {selectedProject && selectedProject.status !== "active" && (
+                          <div className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-2.5 text-[11px] text-amber-900">
+                            <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
+                            <span>
+                              Esta obra está{" "}
+                              <strong>
+                                {selectedProject.status === "planning"
+                                  ? "Em Planejamento"
+                                  : selectedProject.status === "paused"
+                                    ? "Pausada"
+                                    : selectedProject.status === "completed"
+                                      ? "Concluída"
+                                      : "Cancelada"}
+                              </strong>
+                              . Você pode salvar como <strong>Rascunho</strong>, mas o envio só será liberado quando o status estiver Em Execução.
+                            </span>
+                          </div>
+                        )}
                       </div>
                     )}
 

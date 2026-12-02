@@ -223,11 +223,21 @@ export function InviteMemberModal({
               </label>
               <Input
                 placeholder="(11) 99999-9999"
+                maxLength={15}
                 value={phone}
                 disabled={isSubmitting}
                 onChange={(e) => setPhone(e.target.value)}
-                className="h-9 text-xs"
+                className={`h-9 text-xs ${
+                  errors.phone
+                    ? "border-rose-400 focus-visible:ring-rose-400"
+                    : ""
+                }`}
               />
+              {errors.phone && (
+                <p className="text-[11px] text-rose-600 font-medium">
+                  {errors.phone}
+                </p>
+              )}
             </div>
 
             <div className="space-y-1">

@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input"
 import { useToast } from "@/components/ui/use-toast"
 import { useClientsList, useCreateClient } from "@/hooks/api/useClients"
 import { getApiErrorMessage } from "@/lib/fetchApi"
+import { maskPhone, onlyDigits } from "@/utils/masks"
 
 interface ClientSelectorProps {
   clientId: string
@@ -83,7 +84,7 @@ export function ClientSelector({
       const created = await createClientMutation.mutateAsync({
         name: searchTerm.trim(),
         clientType: "residential",
-        phone: quickPhone.trim() || "(11) 99999-0000",
+        phone: onlyDigits(quickPhone) || "11999990000",
       })
       const displayName = created.companyName || created.name
       handleSelect(created.id, displayName)
@@ -242,8 +243,9 @@ export function ClientSelector({
                     </p>
                     <Input
                       placeholder="Telefone / WhatsApp (ex: (11) 99999-8888)"
+                      maxLength={15}
                       value={quickPhone}
-                      onChange={(e) => setQuickPhone(e.target.value)}
+                      onChange={(e) => setQuickPhone(maskPhone(e.target.value))}
                       className="h-8 text-xs"
                       autoFocus
                     />

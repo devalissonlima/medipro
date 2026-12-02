@@ -15,6 +15,11 @@ import { useAuthStore } from "@/stores/authStore"
 import type { Client } from "@/types/client"
 import { CLIENT_TYPE_CONFIG } from "@/types/client"
 import { formatCurrency } from "@/utils/calculations"
+import {
+  formatDocumentDisplay,
+  formatPhoneDisplay,
+  onlyDigits,
+} from "@/utils/masks"
 
 interface ClientCardProps {
   client: Client
@@ -101,6 +106,12 @@ export function ClientCard({
               <span>{client.companyName}</span>
             </p>
           )}
+          {client.document && (
+            <p className="text-[11px] font-mono text-slate-500 mt-0.5">
+              {onlyDigits(client.document).length > 11 ? "CNPJ" : "CPF"}:{" "}
+              {formatDocumentDisplay(client.document)}
+            </p>
+          )}
         </div>
 
         {addressFormatted && (
@@ -120,7 +131,7 @@ export function ClientCard({
             className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 transition-colors"
           >
             <MessageCircle className="h-3.5 w-3.5" />
-            <span>{client.phone}</span>
+            <span>{formatPhoneDisplay(client.phone)}</span>
           </a>
 
           {client.email && (

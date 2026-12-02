@@ -4,6 +4,7 @@ import {
   Briefcase,
   Building2,
   Calendar,
+  CreditCard,
   ExternalLink,
   History,
   Mail,
@@ -45,6 +46,12 @@ import type { ClientAddressResponse } from "@/types/api"
 import type { Client } from "@/types/client"
 import { CLIENT_TYPE_CONFIG } from "@/types/client"
 import { formatCurrency } from "@/utils/calculations"
+import {
+  formatDocumentDisplay,
+  formatPhoneDisplay,
+  maskCep,
+  onlyDigits,
+} from "@/utils/masks"
 
 interface ClientHistoryDrawerProps {
   client: Client | null
@@ -150,7 +157,7 @@ export function ClientHistoryDrawer({
       neighborhood: addr.neighborhood || "",
       city: addr.city,
       state: addr.state || "",
-      zipCode: addr.zipCode || "",
+      zipCode: maskCep(addr.zipCode || ""),
       isPrimary: addr.isPrimary,
     })
     setAddressFormOpen(true)
@@ -175,7 +182,7 @@ export function ClientHistoryDrawer({
       neighborhood: addressForm.neighborhood.trim() || null,
       city: addressForm.city.trim(),
       state: addressForm.state.trim().toUpperCase() || null,
-      zipCode: addressForm.zipCode.trim() || null,
+      zipCode: onlyDigits(addressForm.zipCode) || null,
       isPrimary: addressForm.isPrimary,
     }
 
@@ -291,8 +298,17 @@ export function ClientHistoryDrawer({
                   className="flex items-center gap-2 font-semibold text-emerald-700 hover:underline"
                 >
                   <MessageCircle className="h-3.5 w-3.5" />
-                  <span>{client.phone}</span>
+                  <span>{formatPhoneDisplay(client.phone)}</span>
                 </a>
+                {client.document && (
+                  <p className="flex items-center gap-2 text-slate-600 font-mono">
+                    <CreditCard className="h-3.5 w-3.5 text-slate-400" />
+                    <span>
+                      {onlyDigits(client.document).length > 11 ? "CNPJ" : "CPF"}:{" "}
+                      {formatDocumentDisplay(client.document)}
+                    </span>
+                  </p>
+                )}
                 {client.email && (
                   <p className="flex items-center gap-2 text-slate-600">
                     <Mail className="h-3.5 w-3.5 text-slate-400" />
@@ -363,15 +379,16 @@ export function ClientHistoryDrawer({
                     className="h-8 text-xs bg-white"
                   />
                   <Input
-                    placeholder="CEP"
+                    placeholder="CEP (00000-000)"
+                    maxLength={9}
                     value={addressForm.zipCode}
                     onChange={(e) =>
                       setAddressForm((prev) => ({
                         ...prev,
-                        zipCode: e.target.value,
+                        zipCode: maskCep(e.target.value),
                       }))
                     }
-                    className="h-8 text-xs bg-white"
+                    className="h-8 text-xs bg-white font-mono"
                   />
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
@@ -469,6 +486,7 @@ export function ClientHistoryDrawer({
                     addr.neighborhood,
                     addr.city,
                     addr.state,
+                    addr.zipCode ? `CEP ${maskCep(addr.zipCode)}` : null,
                   ]
                     .filter(Boolean)
                     .join(", ")

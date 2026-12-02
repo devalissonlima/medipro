@@ -24,6 +24,15 @@ import { PublicBudgetPage } from "@/pages/budgets/PublicBudgetPage"
 import { TeamPage } from "@/pages/team/TeamPage"
 import { Toaster } from "@/components/ui/toaster"
 import { NavigationHistoryTracker } from "@/components/shared/NavigationHistoryTracker"
+import { useAuthStore } from "@/stores/authStore"
+
+function ServicesRouteGate() {
+  const user = useAuthStore((state) => state.user)
+  if (user?.role === "MANAGER") {
+    return <Navigate to="/configuracoes?tab=catalog" replace />
+  }
+  return <ServicesPage />
+}
 
 export default function App() {
   return (
@@ -63,7 +72,7 @@ export default function App() {
                 />
               }
             >
-              <Route path="/servicos" element={<ServicesPage />} />
+              <Route path="/servicos" element={<ServicesRouteGate />} />
               <Route path="/medicoes" element={<MeasurementsPage />} />
               <Route path="/medicoes/nova" element={<NewMeasurementPage />} />
               <Route path="/medicoes/editar/:id" element={<NewMeasurementPage />} />

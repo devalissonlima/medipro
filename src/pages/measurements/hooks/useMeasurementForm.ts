@@ -26,6 +26,7 @@ import { getApiErrorMessage } from "@/lib/fetchApi"
 import { useAuthStore } from "@/stores/authStore"
 import type {
   MeasurementCostInput,
+  MeasurementDetailResponse,
   MeasurementItemInput,
   MeasurementUnitResponse,
 } from "@/types/api"
@@ -56,6 +57,14 @@ import {
 function detectDataUrlMimeType(url: string): string {
   const match = /^data:([^;]+);/i.exec(url)
   return match?.[1] || "image/jpeg"
+}
+
+const PROJECT_STATUS_LABELS: Record<string, string> = {
+  active: "Em Execução",
+  planning: "Em Planejamento",
+  paused: "Pausada",
+  completed: "Concluída",
+  cancelled: "Cancelada",
 }
 
 export function useMeasurementForm() {
@@ -139,6 +148,7 @@ export function useMeasurementForm() {
   const [isSubmitting, setIsSubmitting] = useState(false)
 
   const serverItemIdsRef = useRef<Set<string>>(new Set())
+  const createdMeasurementRef = useRef<MeasurementDetailResponse | null>(null)
 
   const { data: selectedProjectDetail } = useProjectDetail(projectId || null)
 
@@ -770,7 +780,7 @@ export function useMeasurementForm() {
     )
   }
 
-  const validateForSubmit = (): boolean => {
+  const validateForSubmit = (): Record<string, string> | null => {
     const newErrors: Record<string, string> = {}
 
     if (!title.trim()) {
@@ -780,6 +790,10 @@ export function useMeasurementForm() {
     if (requiresProjectSelection && !projectId) {
       newErrors.project =
         "Selecione a qual projeto esta medição será vinculada."
+    } else if (selectedProject && selectedProject.status !== "active") {
+      const statusLabel =
+        PROJECT_STATUS_LABELS[selectedProject.status] || selectedProject.status
+      newErrors.project = `Não é possível enviar medições para uma obra com status "${statusLabel}". Salve como rascunho ou aguarde a ativação da obra.`
     }
 
     if (!requiresProjectSelection && !isTeamContext && !clientId) {
@@ -829,7 +843,7 @@ export function useMeasurementForm() {
     }
 
     setErrors(newErrors)
-    return Object.keys(newErrors).length === 0
+    return Object.keys(newErrors).length === 0 ? null : newErrors
   }
 
   const buildApiItems = (): MeasurementItemInput[] => {
@@ -903,7 +917,20 @@ export function useMeasurementForm() {
     }
 
     if (shouldSubmit) {
-      if (!validateForSubmit()) return
+      const validationErrors = validateForSubmit()
+      if (validationErrors) {
+        const firstMessage =
+          Object.values(validationErrors)[0] ||
+          "Revise os campos obrigatórios antes de enviar a medição."
+        toast({
+          variant: "destructive",
+          title: validationErrors.project
+            ? "Envio bloqueado para este projeto"
+            : "Campos obrigatórios pendentes",
+          description: firstMessage,
+        })
+        return
+      }
     } else {
       if (!title.trim()) {
         setErrors({
@@ -922,28 +949,30 @@ export function useMeasurementForm() {
     setIsSubmitting(true)
     const apiItems = buildApiItems()
     const apiCosts = buildApiCosts()
+    const activeDetail = existingDetail ?? createdMeasurementRef.current
+    let measurementId = activeDetail?.id || ""
 
     try {
-      let measurementId = existingDetail?.id || ""
-
-      if (existingDetail) {
+      if (activeDetail) {
         // 1. Sincroniza despesas operacionais existentes vs atuais
-        for (const oldCost of existingDetail.costs) {
+        for (const oldCost of activeDetail.costs) {
           await deleteCostMutation.mutateAsync({
-            measurementId: existingDetail.id,
+            measurementId: activeDetail.id,
             costId: oldCost.id,
           })
         }
+        const refreshedCosts = []
         for (const cost of apiCosts) {
-          await addCostMutation.mutateAsync({
-            measurementId: existingDetail.id,
+          const addedCost = await addCostMutation.mutateAsync({
+            measurementId: activeDetail.id,
             data: cost,
           })
+          refreshedCosts.push(addedCost)
         }
 
         // 2. Atualiza dados principais e itens (preservando IDs existentes)
         const updated = await updateMeasurementMutation.mutateAsync({
-          id: existingDetail.id,
+          id: activeDetail.id,
           data: {
             projectId: projectId || null,
             clientId: selectedProject?.clientId || clientId || null,
@@ -956,6 +985,16 @@ export function useMeasurementForm() {
           },
         })
         measurementId = updated.id
+        createdMeasurementRef.current = {
+          ...updated,
+          costs: refreshedCosts.length > 0 ? refreshedCosts : updated.costs,
+        }
+        serverItemIdsRef.current = new Set(updated.items.map((i) => i.id))
+        setItems((prev) =>
+          prev.map((item, idx) =>
+            updated.items[idx] ? { ...item, id: updated.items[idx].id } : item
+          )
+        )
 
         // 3. Sincroniza evidências novas/removidas por item
         for (let idx = 0; idx < items.length; idx++) {
@@ -974,6 +1013,7 @@ export function useMeasurementForm() {
                 evidenceId: ev.id,
               })
             }
+            serverItem.evidences = []
           } else if (
             formItem.evidencePhotoUrl &&
             formItem.evidencePhotoUrl !== prevPhoto
@@ -985,7 +1025,7 @@ export function useMeasurementForm() {
                 evidenceId: ev.id,
               })
             }
-            await addEvidenceMutation.mutateAsync({
+            const addedEvidence = await addEvidenceMutation.mutateAsync({
               measurementId: updated.id,
               measurementItemId: serverItem.id,
               data: {
@@ -995,6 +1035,7 @@ export function useMeasurementForm() {
                 contentType: detectDataUrlMimeType(formItem.evidencePhotoUrl),
               },
             })
+            serverItem.evidences = [addedEvidence]
           }
         }
       } else {
@@ -1012,13 +1053,21 @@ export function useMeasurementForm() {
           submitImmediately: false,
         })
         measurementId = created.id
+        createdMeasurementRef.current = created
+        serverItemIdsRef.current = new Set(created.items.map((i) => i.id))
+        setItems((prev) =>
+          prev.map((item, idx) =>
+            created.items[idx] ? { ...item, id: created.items[idx].id } : item
+          )
+        )
+        setInitialized(true)
 
         // 2. Anexa evidências nos itens recém-criados
         for (let idx = 0; idx < items.length; idx++) {
           const formItem = items[idx]
           const createdItem = created.items[idx]
           if (formItem.evidencePhotoUrl && createdItem) {
-            await addEvidenceMutation.mutateAsync({
+            const addedEvidence = await addEvidenceMutation.mutateAsync({
               measurementId: created.id,
               measurementItemId: createdItem.id,
               data: {
@@ -1028,6 +1077,7 @@ export function useMeasurementForm() {
                 contentType: detectDataUrlMimeType(formItem.evidencePhotoUrl),
               },
             })
+            createdItem.evidences = [...createdItem.evidences, addedEvidence]
           }
         }
       }
@@ -1042,7 +1092,7 @@ export function useMeasurementForm() {
       toast({
         title: shouldSubmit
           ? "Medição enviada para conferência!"
-          : existingDetail
+          : activeDetail
             ? "Rascunho atualizado!"
             : "Rascunho salvo!",
         description: `"${title.trim()}" foi gravado no servidor.`,
@@ -1050,12 +1100,20 @@ export function useMeasurementForm() {
 
       navigate(projectId ? `/projetos/${projectId}/medicoes` : "/medicoes")
     } catch (error) {
+      if (!editId && createdMeasurementRef.current?.id) {
+        navigate(`/medicoes/editar/${createdMeasurementRef.current.id}`, {
+          replace: true,
+        })
+      }
       toast({
         variant: "destructive",
         title: shouldSubmit
           ? "Erro ao enviar medição"
           : "Erro ao salvar medição",
-        description: getApiErrorMessage(error),
+        description:
+          shouldSubmit && measurementId
+            ? `${getApiErrorMessage(error)} Um rascunho foi preservado para evitar duplicidade.`
+            : getApiErrorMessage(error),
       })
     } finally {
       setIsSubmitting(false)

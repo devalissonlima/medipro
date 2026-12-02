@@ -30,6 +30,11 @@ import { useAuthStore } from "@/stores/authStore"
 import type { Client } from "@/types/client"
 import { CLIENT_TYPE_CONFIG } from "@/types/client"
 import { formatCurrency } from "@/utils/calculations"
+import {
+  formatDocumentDisplay,
+  formatPhoneDisplay,
+  onlyDigits,
+} from "@/utils/masks"
 
 interface ClientTableProps {
   clients: Client[]
@@ -123,6 +128,12 @@ export function ClientTable({
                         </span>
                       </p>
                     )}
+                    {client.document && (
+                      <p className="text-[11px] font-mono text-slate-400">
+                        {onlyDigits(client.document).length > 11 ? "CNPJ" : "CPF"}:{" "}
+                        {formatDocumentDisplay(client.document)}
+                      </p>
+                    )}
                   </div>
                 </TableCell>
 
@@ -153,7 +164,7 @@ export function ClientTable({
                       className="inline-flex items-center gap-1.5 text-xs text-emerald-700 hover:text-emerald-800 font-semibold hover:underline"
                     >
                       <MessageCircle className="h-3.5 w-3.5" />
-                      <span>{client.phone}</span>
+                      <span>{formatPhoneDisplay(client.phone)}</span>
                     </a>
                     {client.email && (
                       <a

@@ -33,6 +33,11 @@ import { BUDGET_STATUS_CONFIG, BUDGET_TYPE_CONFIG } from "@/types/budget"
 import type { CatalogItemType } from "@/types/catalog"
 import { formatCurrency } from "@/utils/calculations"
 import { formatShortDatePtBr } from "@/utils/dateGrouping"
+import {
+  formatDocumentDisplay,
+  formatPhoneDisplay,
+  onlyDigits,
+} from "@/utils/masks"
 
 const SECTION_META: Record<
   CatalogItemType,
@@ -385,14 +390,17 @@ export function PublicBudgetPage() {
                   </h2>
                   {proposal.branding.documentNumber && (
                     <p className="text-xs font-mono text-slate-500">
-                      CNPJ/CPF: {proposal.branding.documentNumber}
+                      {onlyDigits(proposal.branding.documentNumber).length > 11
+                        ? "CNPJ"
+                        : "CPF"}
+                      : {formatDocumentDisplay(proposal.branding.documentNumber)}
                     </p>
                   )}
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
                     {proposal.branding.phone && (
                       <span className="flex items-center gap-1">
                         <Phone className="h-3 w-3" />
-                        {proposal.branding.phone}
+                        {formatPhoneDisplay(proposal.branding.phone)}
                       </span>
                     )}
                     {proposal.branding.email && (
@@ -455,7 +463,7 @@ export function PublicBudgetPage() {
                 )}
                 {proposal.client.phone && (
                   <p className="text-xs text-slate-500">
-                    {proposal.client.phone}
+                    {formatPhoneDisplay(proposal.client.phone)}
                   </p>
                 )}
               </div>

@@ -6,6 +6,7 @@ import {
 } from "@/hooks/api/useTenancy"
 import { getApiErrorMessage } from "@/lib/fetchApi"
 import type { TeamAccountType, TeamMember, TeamRole } from "@/types/team"
+import { isValidPhoneDigits, maskPhone, onlyDigits } from "@/utils/masks"
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -39,7 +40,7 @@ export function useMemberForm({
       setName(editingMember.name)
       setEmail(editingMember.email)
       setAccountType(editingMember.accountType)
-      setPhone(editingMember.phone || "")
+      setPhone(maskPhone(editingMember.phone || ""))
       setSpecialty(editingMember.specialty || "")
       setBaseRate(
         editingMember.baseRate !== null && editingMember.baseRate !== undefined
@@ -57,6 +58,13 @@ export function useMemberForm({
     setErrors({})
   }, [open, editingMember])
 
+  const handlePhoneChange = (value: string) => {
+    setPhone(maskPhone(value))
+    if (errors.phone) {
+      setErrors((prev) => ({ ...prev, phone: "" }))
+    }
+  }
+
   const validate = (): boolean => {
     const newErrors: Record<string, string> = {}
 
@@ -68,6 +76,10 @@ export function useMemberForm({
       newErrors.email = "O e-mail corporativo ou de acesso é obrigatório."
     } else if (!EMAIL_REGEX.test(email.trim())) {
       newErrors.email = "Informe um e-mail válido (ex: usuario@empresa.com.br)."
+    }
+
+    if (phone.trim() && !isValidPhoneDigits(phone)) {
+      newErrors.phone = "Informe DDD + telefone válido (10 ou 11 dígitos)."
     }
 
     setErrors(newErrors)
@@ -90,7 +102,7 @@ export function useMemberForm({
             role: accountType,
             displayName: name.trim(),
             email: email.trim().toLowerCase(),
-            phone: phone.trim() || null,
+            phone: onlyDigits(phone) || null,
             specialty: specialty.trim() || null,
             baseRate:
               parsedRate !== null && !Number.isNaN(parsedRate)
@@ -113,7 +125,7 @@ export function useMemberForm({
           status: "invite_sent",
           displayName: name.trim(),
           email: email.trim().toLowerCase(),
-          phone: phone.trim() || null,
+          phone: onlyDigits(phone) || null,
           specialty: specialty.trim() || null,
           baseRate:
             parsedRate !== null && !Number.isNaN(parsedRate)
@@ -148,7 +160,7 @@ export function useMemberForm({
     accountType,
     setAccountType,
     phone,
-    setPhone,
+    setPhone: handlePhoneChange,
     specialty,
     setSpecialty,
     baseRate,

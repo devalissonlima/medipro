@@ -32,7 +32,7 @@ export const NAVIGATION_ITEMS: NavItem[] = [
     href: "/servicos",
     icon: Layers,
     description: "Catálogo e tabelas de preços",
-    allowedRoles: ["MASTER", "MANAGER", "PROJECT_SUPERVISOR", "MEMBER", "SOLO"],
+    allowedRoles: ["MASTER", "PROJECT_SUPERVISOR", "MEMBER", "SOLO"],
   },
   {
     title: "Orçamentos",

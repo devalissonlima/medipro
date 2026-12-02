@@ -43,6 +43,7 @@ import {
   useUpdateTenantSettings,
 } from "@/hooks/api/useTenancy"
 import { useSmartBack } from "@/hooks/useSmartBack"
+import { formatPhoneDisplay } from "@/utils/masks"
 import { getApiErrorMessage } from "@/lib/fetchApi"
 import { useAuthStore } from "@/stores/authStore"
 
@@ -356,7 +357,7 @@ export const ProfilePage: React.FC = () => {
                       {displayPhone && (
                         <p className="text-xs text-slate-500 flex items-center gap-1.5">
                           <Phone className="h-3.5 w-3.5 text-slate-400" />
-                          {displayPhone}
+                          {formatPhoneDisplay(displayPhone)}
                         </p>
                       )}
                     </div>

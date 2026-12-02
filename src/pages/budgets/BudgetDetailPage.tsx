@@ -45,6 +45,11 @@ import {
 import { useCreateProjectFromBudget } from "@/hooks/api/useProjects"
 import { useCurrentTenant } from "@/hooks/api/useTenancy"
 import { useSmartBack } from "@/hooks/useSmartBack"
+import {
+  formatDocumentDisplay,
+  formatPhoneDisplay,
+  onlyDigits,
+} from "@/utils/masks"
 import { ApiError, getApiErrorMessage } from "@/lib/fetchApi"
 import { useAuthStore } from "@/stores/authStore"
 import type { BudgetStatus } from "@/types/budget"
@@ -630,14 +635,15 @@ export function BudgetDetailPage() {
                 </h2>
                 {brand?.documentNumber && (
                   <p className="text-xs font-mono text-slate-500">
-                    CNPJ/CPF: {brand.documentNumber}
+                    {onlyDigits(brand.documentNumber).length > 11 ? "CNPJ" : "CPF"}:{" "}
+                    {formatDocumentDisplay(brand.documentNumber)}
                   </p>
                 )}
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
                   {brand?.phone && (
                     <span className="flex items-center gap-1">
                       <Phone className="h-3 w-3" />
-                      {brand.phone}
+                      {formatPhoneDisplay(brand.phone)}
                     </span>
                   )}
                   {brand?.email && (
@@ -707,7 +713,9 @@ export function BudgetDetailPage() {
                 </p>
               )}
               {budget.client.phone && (
-                <p className="text-xs text-slate-500">{budget.client.phone}</p>
+                <p className="text-xs text-slate-500">
+                  {formatPhoneDisplay(budget.client.phone)}
+                </p>
               )}
               {budget.address && (
                 <p className="text-[11px] text-slate-500">
