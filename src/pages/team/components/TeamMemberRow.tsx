@@ -1,17 +1,14 @@
 import {
-  CheckCircle2,
-  HardHat,
   Mail,
   MoreHorizontal,
   Pencil,
   Power,
   Send,
   ShieldAlert,
-  ShieldCheck,
   UserCheck,
 } from "lucide-react"
+import { StatusBadge } from "@/components/shared/StatusBadge"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -60,30 +57,29 @@ export function TeamMemberRow({
     TEAM_MEMBER_STATUS_CONFIG[member.status] ||
     TEAM_MEMBER_STATUS_CONFIG.invite_sent
 
-  const isSupervisor = member.accountType === "PROJECT_SUPERVISOR"
   const isInviteSent = member.status === "invite_sent"
 
   return (
-    <TableRow className="hover:bg-slate-50/70 transition-colors border-b border-slate-100">
+    <TableRow>
       <TableCell className="py-3.5">
         <div className="flex items-center gap-3">
           <Avatar
             size="md"
-            className="border border-slate-200 bg-slate-100 font-bold text-slate-700"
+            className="border border-border bg-muted font-bold text-foreground"
           >
             <AvatarImage src={member.avatarUrl} alt={member.name} />
             <AvatarFallback>{initials}</AvatarFallback>
           </Avatar>
           <div className="min-w-0">
-            <span className="font-bold text-slate-900 text-sm block truncate">
+            <span className="font-bold text-foreground text-sm block truncate">
               {member.name}
             </span>
-            <span className="text-xs text-slate-500 flex items-center gap-1 truncate">
-              <Mail className="h-3 w-3 text-slate-400 shrink-0" />
+            <span className="text-xs text-muted-foreground flex items-center gap-1 truncate">
+              <Mail className="h-3 w-3 shrink-0" strokeWidth={1.75} />
               <span className="truncate">{member.email}</span>
             </span>
             {member.specialty && (
-              <span className="text-[11px] text-slate-400 block truncate">
+              <span className="text-[11px] text-muted-foreground/80 block truncate">
                 {member.specialty}
               </span>
             )}
@@ -92,34 +88,18 @@ export function TeamMemberRow({
       </TableCell>
 
       <TableCell className="py-3.5">
-        <Badge
-          variant="outline"
-          className={`text-xs font-semibold gap-1.5 px-2.5 py-0.5 ${accountConfig.badgeClass}`}
-        >
-          {isSupervisor ? (
-            <ShieldCheck className="h-3.5 w-3.5" />
-          ) : (
-            <HardHat className="h-3.5 w-3.5" />
-          )}
-          <span>{accountConfig.label}</span>
-        </Badge>
+        <StatusBadge
+          status={member.accountType}
+          label={accountConfig.label}
+          showDot={false}
+        />
       </TableCell>
 
       <TableCell className="py-3.5 text-center">
-        <Badge
-          variant="outline"
-          className={`text-xs font-semibold gap-1 px-2.5 py-0.5 rounded-full ${statusConfig.badgeClass}`}
-        >
-          {isInviteSent ? (
-            <Mail className="h-3 w-3" />
-          ) : (
-            <CheckCircle2 className="h-3 w-3" />
-          )}
-          <span>{statusConfig.label}</span>
-        </Badge>
+        <StatusBadge status={member.status} label={statusConfig.label} />
       </TableCell>
 
-      <TableCell className="py-3.5 text-xs text-slate-500 whitespace-nowrap">
+      <TableCell className="py-3.5 font-mono text-xs text-muted-foreground whitespace-nowrap tabular-nums">
         {isInviteSent
           ? `Convite: ${formatShortDatePtBr(member.invitedAt || member.createdAt)}`
           : member.activatedAt
@@ -136,10 +116,10 @@ export function TeamMemberRow({
               size="sm"
               disabled={isPendingStatus || isResendingInvite}
               onClick={() => onResendInvitation(member)}
-              className="h-8 text-xs text-amber-800 border-amber-200 bg-amber-50/70 hover:bg-amber-100 gap-1 px-2.5"
+              className="h-8 text-xs text-primary border-primary/35 bg-primary/10 hover:bg-primary/15 gap-1 px-2.5"
               title="Reenviar link de convite por e-mail"
             >
-              <Send className="h-3.5 w-3.5" />
+              <Send className="h-3.5 w-3.5" strokeWidth={1.75} />
               <span>{isResendingInvite ? "Enviando..." : "Reenviar convite"}</span>
             </Button>
           )}
@@ -149,9 +129,9 @@ export function TeamMemberRow({
             size="sm"
             disabled={isPendingStatus || isResendingInvite}
             onClick={() => onEdit(member)}
-            className="h-8 text-xs text-slate-600 hover:text-slate-900 hover:bg-slate-100 gap-1 px-2.5"
+            className="h-8 text-xs text-muted-foreground hover:text-foreground gap-1 px-2.5"
           >
-            <Pencil className="h-3.5 w-3.5" />
+            <Pencil className="h-3.5 w-3.5" strokeWidth={1.75} />
             <span>Editar</span>
           </Button>
 
@@ -162,28 +142,28 @@ export function TeamMemberRow({
                 variant="outline"
                 size="sm"
                 disabled={isPendingStatus}
-                className="h-8 px-2 text-xs text-slate-700"
+                className="h-8 px-2 text-xs"
                 title="Alterar status de acesso"
               >
-                <MoreHorizontal className="h-4 w-4" />
+                <MoreHorizontal className="h-4 w-4" strokeWidth={1.75} />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-44">
               {member.status !== "active" && (
                 <DropdownMenuItem
                   onClick={() => onChangeStatus(member, "active")}
-                  className="text-emerald-700"
+                  className="text-emerald-700 dark:text-emerald-300"
                 >
-                  <UserCheck className="h-3.5 w-3.5" />
+                  <UserCheck className="h-3.5 w-3.5" strokeWidth={1.75} />
                   <span>Ativar Acesso</span>
                 </DropdownMenuItem>
               )}
               {member.status !== "inactive" && (
                 <DropdownMenuItem
                   onClick={() => onChangeStatus(member, "inactive")}
-                  className="text-amber-700"
+                  className="text-amber-700 dark:text-amber-300"
                 >
-                  <Power className="h-3.5 w-3.5" />
+                  <Power className="h-3.5 w-3.5" strokeWidth={1.75} />
                   <span>Inativar (Libera Vaga)</span>
                 </DropdownMenuItem>
               )}
@@ -192,9 +172,9 @@ export function TeamMemberRow({
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
                     onClick={() => onChangeStatus(member, "revoked")}
-                    className="text-rose-600"
+                    className="text-rose-600 dark:text-rose-400"
                   >
-                    <ShieldAlert className="h-3.5 w-3.5" />
+                    <ShieldAlert className="h-3.5 w-3.5" strokeWidth={1.75} />
                     <span>Revogar Acesso</span>
                   </DropdownMenuItem>
                 </>

@@ -435,6 +435,7 @@ export function NewProjectPage() {
                   </label>
                   <Input
                     type="number"
+                    inputMode="decimal"
                     step="0.01"
                     min="0"
                     value={approvedBudgetTotal}
@@ -454,6 +455,7 @@ export function NewProjectPage() {
                   </label>
                   <Input
                     type="number"
+                    inputMode="decimal"
                     step="0.01"
                     min="0"
                     value={laborCostCap}
@@ -471,6 +473,7 @@ export function NewProjectPage() {
                     </label>
                     <Input
                       type="number"
+                      inputMode="numeric"
                       min="1"
                       max="200"
                       value={maxMembers}
@@ -485,30 +488,30 @@ export function NewProjectPage() {
 
           <ProjectScopeBuilder items={scopeItems} onChange={setScopeItems} />
 
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
-            <div className="flex items-center gap-2 text-xs text-slate-500">
+          <div className="sticky bottom-0 z-20 -mx-4 px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] bg-card/95 backdrop-blur-md border-t border-border md:static md:mx-0 md:rounded-2xl md:border md:border-slate-200 md:bg-white md:p-4 md:shadow-2xs flex flex-col sm:flex-row items-center justify-between gap-3">
+            <div className="hidden md:flex items-center gap-2 text-xs text-slate-500">
               <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
               <span>
                 Você poderá alocar a equipe, adicionar orçamentos aditivos e
                 enviar medições logo após criar a obra.
               </span>
             </div>
-            <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
+            <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full md:w-auto justify-end">
               <Button
                 type="button"
                 variant="outline"
                 disabled={createProjectMutation.isPending}
                 onClick={() => goBack("/projetos")}
-                className="text-xs h-9"
+                className="min-h-11 md:min-h-0 text-xs md:h-9 w-full md:w-auto"
               >
                 Cancelar
               </Button>
               <Button
                 type="submit"
                 disabled={createProjectMutation.isPending}
-                className="gap-2 bg-slate-900 text-white hover:bg-slate-800 text-xs h-9 font-semibold"
+                className="min-h-11 md:min-h-0 gap-2 text-xs md:h-9 font-semibold w-full md:w-auto"
               >
-                <Save className="h-3.5 w-3.5 text-amber-400" />
+                <Save className="h-3.5 w-3.5" />
                 <span>
                   {createProjectMutation.isPending
                     ? "Criando Projeto..."

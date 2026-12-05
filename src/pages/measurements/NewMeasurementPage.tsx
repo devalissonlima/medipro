@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react"
+import { useMemo, useRef, useState } from "react"
 import {
   AlertCircle,
   AlertTriangle,
@@ -31,6 +31,13 @@ import { useMeasurementForm } from "./hooks/useMeasurementForm"
 
 export function NewMeasurementPage() {
   const goBack = useSmartBack("/medicoes")
+  const secIdRef = useRef<HTMLDivElement>(null)
+  const secItemsRef = useRef<HTMLDivElement>(null)
+  const secCostsRef = useRef<HTMLDivElement>(null)
+
+  const scrollToSection = (ref: React.RefObject<HTMLDivElement | null>) => {
+    ref.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+  }
 
   const {
     isEditing,
@@ -169,8 +176,39 @@ export function NewMeasurementPage() {
 
   return (
     <div className="flex flex-col min-h-full bg-slate-50/60">
-      <PageContainer className="flex-1 max-w-5xl space-y-6 pb-6">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-slate-200 pb-5">
+      {/* Navegação rápida mobile entre seções */}
+      <div className="md:hidden sticky top-0 z-10 bg-background/95 backdrop-blur-sm border-b border-border px-4 py-2 flex items-center gap-1.5 overflow-x-auto flex-nowrap scrollbar-none">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => scrollToSection(secIdRef)}
+          className="shrink-0 min-h-10 rounded-full text-xs font-semibold px-3.5"
+        >
+          1. Identificação
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => scrollToSection(secItemsRef)}
+          className="shrink-0 min-h-10 rounded-full text-xs font-semibold px-3.5"
+        >
+          2. Itens ({items.length})
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => scrollToSection(secCostsRef)}
+          className="shrink-0 min-h-10 rounded-full text-xs font-semibold px-3.5"
+        >
+          3. Despesas
+        </Button>
+      </div>
+
+      <PageContainer className="flex-1 max-w-5xl space-y-5 md:space-y-6 pb-6">
+        <div className="hidden md:flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-slate-200 pb-5">
           <div className="flex items-center gap-3">
             <Button
               variant="outline"
@@ -218,10 +256,10 @@ export function NewMeasurementPage() {
         )}
 
         {/* BLOCO 1: Identificação & Vínculo */}
-        <Card className="border-slate-200/90 shadow-2xs bg-white">
+        <Card ref={secIdRef} className="scroll-mt-16 border-slate-200/90 shadow-2xs bg-white">
           <CardHeader className="p-5 pb-3 border-b border-slate-100">
             <CardTitle className="text-sm font-bold text-slate-900 flex items-center gap-2">
-              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-slate-900 text-white text-[10px]">
+              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary text-primary-foreground text-[10px] font-bold tabular-nums">
                 1
               </span>
               Identificação da Obra & Destinatário
@@ -426,22 +464,22 @@ export function NewMeasurementPage() {
         </Card>
 
         {/* BLOCO 2: Itens da Medição */}
-        <Card className="border-slate-200/90 shadow-2xs bg-white">
-          <CardHeader className="p-5 pb-3 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <Card ref={secItemsRef} className="scroll-mt-16 border-slate-200/90 shadow-2xs bg-white">
+          <CardHeader className="p-4 sm:p-5 pb-3 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <CardTitle className="text-sm font-bold text-slate-900 flex items-center gap-2">
-              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-slate-900 text-white text-[10px]">
+              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary text-primary-foreground text-[10px] font-bold tabular-nums">
                 2
               </span>
               Serviços, Materiais & Metragens ({items.length})
             </CardTitle>
 
             {!isApproved && (
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap sm:items-center w-full sm:w-auto">
                 <Button
                   type="button"
                   variant="outline"
                   onClick={() => addManualItem("labor")}
-                  className="gap-1.5 border-slate-300 text-slate-700 hover:bg-slate-100 text-xs font-semibold h-9 px-3"
+                  className="min-h-11 md:min-h-0 md:h-9 w-full sm:w-auto gap-1.5 border-slate-300 text-slate-700 hover:bg-slate-100 text-xs font-semibold px-3"
                 >
                   <Plus className="h-3.5 w-3.5 text-slate-500" />
                   + Item Manual
@@ -452,7 +490,7 @@ export function NewMeasurementPage() {
                     type="button"
                     variant="outline"
                     onClick={() => openItemPicker("extras")}
-                    className="gap-1.5 border-dashed border-amber-400 text-amber-900 bg-amber-50/60 hover:bg-amber-100 text-xs font-semibold h-9 px-3"
+                    className="min-h-11 md:min-h-0 md:h-9 w-full sm:w-auto gap-1.5 border-dashed border-amber-400 text-amber-900 bg-amber-50/60 hover:bg-amber-100 text-xs font-semibold px-3"
                   >
                     <Plus className="h-3.5 w-3.5 text-amber-600" />
                     Serviço Extra (Fora de Escopo)
@@ -462,9 +500,9 @@ export function NewMeasurementPage() {
                 <Button
                   type="button"
                   onClick={() => openItemPicker("scope")}
-                  className="gap-2 bg-slate-900 text-white hover:bg-slate-800 text-xs font-semibold h-9 px-3.5 shadow-sm"
+                  className="min-h-11 md:min-h-0 md:h-9 w-full sm:w-auto gap-2 text-xs font-semibold px-3.5 shadow-sm"
                 >
-                  <Plus className="h-4 w-4 text-amber-400" />
+                  <Plus className="h-4 w-4" />
                   Adicionar Item {hasScope ? "(Escopo)" : ""}
                 </Button>
               </div>
@@ -580,7 +618,7 @@ export function NewMeasurementPage() {
         </Card>
 
         {/* BLOCO 3: Custos Operacionais */}
-        <div>
+        <div ref={secCostsRef} className="scroll-mt-16">
           <OperationalCostsCard
             costs={operationalCosts}
             onUpdateCost={updateOperationalCost}
@@ -606,7 +644,7 @@ export function NewMeasurementPage() {
           onFinalize={handleFinalizeAndShare}
         />
       ) : (
-        <div className="sticky bottom-0 z-20 w-full border-t border-slate-200 bg-white/95 backdrop-blur-md px-6 py-4 shadow-lg text-center">
+        <div className="sticky bottom-0 z-20 w-full border-t border-slate-200 bg-white/95 backdrop-blur-md px-6 py-4 pb-[calc(1rem+env(safe-area-inset-bottom))] md:pb-4 shadow-lg text-center">
           <p className="text-xs text-slate-600 font-semibold">
             Medição aprovada — Modo somente leitura.
           </p>

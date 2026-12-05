@@ -58,8 +58,8 @@ export function MeasurementReviewRow({
     <div
       className={`rounded-xl border transition-all duration-150 overflow-hidden ${
         isSelected
-          ? "border-amber-400 bg-amber-50/20 shadow-xs"
-          : "border-slate-200/90 bg-white hover:border-slate-300 shadow-2xs"
+          ? "border-primary/60 bg-primary/5 shadow-card"
+          : "border-border bg-card hover:border-primary/35 shadow-2xs"
       }`}
     >
       <div className="flex flex-col md:flex-row items-start md:items-center justify-between p-3.5 sm:p-4 gap-3">
@@ -70,14 +70,13 @@ export function MeasurementReviewRow({
               checked={isSelected}
               disabled={!isPending}
               onChange={() => onToggleSelect(measurement.id)}
-              className="h-4 w-4 rounded border-slate-300 text-amber-600 focus-visible:ring-amber-500 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
               aria-label={`Selecionar medição ${measurement.title}`}
             />
           </div>
 
           <Avatar
             size="sm"
-            className="shrink-0 border border-slate-200 bg-slate-100 font-bold text-slate-700"
+            className="shrink-0 border border-border bg-muted font-bold text-foreground"
           >
             <AvatarImage
               src={measurement.collaboratorAvatar}
@@ -89,32 +88,32 @@ export function MeasurementReviewRow({
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               {measurement.code && (
-                <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">
+                <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded border border-border bg-muted text-foreground">
                   {measurement.code}
                 </span>
               )}
-              <span className="font-bold text-slate-900 text-sm truncate max-w-sm">
+              <span className="font-bold text-foreground text-sm truncate max-w-sm">
                 {measurement.title}
               </span>
-              <span className="text-slate-300 hidden sm:inline">•</span>
-              <span className="text-xs text-slate-600 font-medium truncate">
+              <span className="text-border hidden sm:inline">•</span>
+              <span className="text-xs text-muted-foreground font-medium truncate">
                 {measurement.collaboratorName || "Instalador da Obra"}
               </span>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3 mt-1 text-[11px] text-slate-500">
-              <span className="flex items-center gap-1">
-                <Calendar className="h-3 w-3 text-slate-400 shrink-0" />
+            <div className="flex flex-wrap items-center gap-3 mt-1 text-[11px] text-muted-foreground">
+              <span className="flex items-center gap-1 font-mono tabular-nums">
+                <Calendar className="h-3 w-3 shrink-0" strokeWidth={1.75} />
                 {measurement.date}
               </span>
 
-              <span className="inline-flex items-center rounded-md bg-slate-100 px-1.5 py-0.2 text-[10px] font-semibold text-slate-600">
+              <span className="inline-flex items-center rounded-md border border-border bg-muted/70 px-1.5 py-0.5 text-[10px] font-semibold text-foreground/85 tabular-nums">
                 {itemsCount} {itemsCount === 1 ? "serviço" : "serviços"}
               </span>
 
               {hasCosts && (
-                <span className="inline-flex items-center gap-1 rounded-md bg-blue-50 text-blue-700 border border-blue-200 px-1.5 py-0.2 text-[10px] font-semibold">
-                  <Car className="h-2.5 w-2.5" />
+                <span className="inline-flex items-center gap-1 rounded-md bg-sky-500/10 text-sky-700 dark:text-sky-300 border border-sky-500/25 px-1.5 py-0.5 text-[10px] font-semibold">
+                  <Car className="h-2.5 w-2.5" strokeWidth={1.75} />
                   Despesas inclusas
                 </span>
               )}
@@ -122,12 +121,12 @@ export function MeasurementReviewRow({
           </div>
         </div>
 
-        <div className="flex items-center justify-between md:justify-end gap-3 w-full md:w-auto pt-2 md:pt-0 border-t md:border-t-0 border-slate-100">
+        <div className="flex items-center justify-between md:justify-end gap-3 w-full md:w-auto pt-2 md:pt-0 border-t md:border-t-0 border-border/60">
           <div className="text-left md:text-right">
-            <span className="text-xs text-slate-400 block font-medium">
-              Valor Total:
+            <span className="text-[11px] text-muted-foreground block font-medium">
+              Valor Total
             </span>
-            <span className="text-base sm:text-lg font-black text-slate-900 font-mono tracking-tight">
+            <span className="text-base sm:text-lg font-bold text-foreground font-mono tracking-tight tabular-nums">
               {formatCurrency(measurement.grandTotal)}
             </span>
           </div>
@@ -144,10 +143,10 @@ export function MeasurementReviewRow({
                   size="sm"
                   disabled={isReviewing}
                   onClick={() => onApprove(measurement.id)}
-                  className="h-8 w-8 p-0 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 rounded-lg"
+                  className="h-8 w-8 p-0 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10 rounded-lg"
                   title="Aprovação rápida"
                 >
-                  <Check className="h-4 w-4" />
+                  <Check className="h-4 w-4" strokeWidth={1.75} />
                 </Button>
 
                 <Button
@@ -155,10 +154,10 @@ export function MeasurementReviewRow({
                   size="sm"
                   disabled={isReviewing}
                   onClick={() => onRequestRework(measurement.id)}
-                  className="h-8 w-8 p-0 text-orange-600 hover:text-orange-700 hover:bg-orange-50 rounded-lg"
+                  className="h-8 w-8 p-0 text-amber-700 dark:text-amber-300 hover:bg-amber-500/10 rounded-lg"
                   title="Solicitar ajuste / revisão"
                 >
-                  <RotateCcw className="h-3.5 w-3.5" />
+                  <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.75} />
                 </Button>
               </>
             )}
@@ -167,18 +166,18 @@ export function MeasurementReviewRow({
               variant="ghost"
               size="sm"
               onClick={() => setIsExpanded(!isExpanded)}
-              className={`h-8 px-2 text-xs font-semibold rounded-lg gap-1 transition-colors ${
+              className={`h-8 px-2.5 text-xs font-semibold rounded-lg gap-1 transition-colors ${
                 isExpanded
-                  ? "bg-slate-100 text-slate-900"
-                  : "text-slate-500 hover:text-slate-900 hover:bg-slate-100"
+                  ? "bg-muted text-foreground"
+                  : "text-muted-foreground hover:text-foreground hover:bg-muted/70"
               }`}
               title="Auditoria detalhada inline"
             >
               <span>{isExpanded ? "Recolher" : "Auditar"}</span>
               {isExpanded ? (
-                <ChevronUp className="h-3.5 w-3.5" />
+                <ChevronUp className="h-3.5 w-3.5" strokeWidth={1.75} />
               ) : (
-                <ChevronDown className="h-3.5 w-3.5" />
+                <ChevronDown className="h-3.5 w-3.5" strokeWidth={1.75} />
               )}
             </Button>
           </div>

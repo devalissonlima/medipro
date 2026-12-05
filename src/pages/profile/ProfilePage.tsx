@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react"
-import { useNavigate } from "react-router-dom"
+import { useNavigate, useSearchParams } from "react-router-dom"
 import {
   AlertCircle,
   ArrowLeft,
@@ -13,6 +13,7 @@ import {
   Phone,
   Save,
   ShieldCheck,
+  SunMoon,
   Trash2,
   Upload,
   User as UserIcon,
@@ -20,8 +21,8 @@ import {
 import { BrandIdentityFormTab } from "@/components/shared/BrandIdentityFormTab"
 import { PageContainer } from "@/components/shared/PageContainer"
 import { PageHeader } from "@/components/shared/PageHeader"
+import { StatusBadge } from "@/components/shared/StatusBadge"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -43,12 +44,16 @@ import {
   useUpdateTenantSettings,
 } from "@/hooks/api/useTenancy"
 import { useSmartBack } from "@/hooks/useSmartBack"
-import { formatPhoneDisplay } from "@/utils/masks"
 import { getApiErrorMessage } from "@/lib/fetchApi"
 import { useAuthStore } from "@/stores/authStore"
+import { formatPhoneDisplay } from "@/utils/masks"
+import { ThemeSelectorGrid } from "./components/ThemeSelectorGrid"
+
+type ProfileTab = "account" | "appearance" | "branding"
 
 export const ProfilePage: React.FC = () => {
   const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
   const goBack = useSmartBack("/")
   const { toast } = useToast()
 
@@ -65,7 +70,20 @@ export const ProfilePage: React.FC = () => {
   const canEditCompanySignature =
     user?.role === "MANAGER" || user?.role === "SOLO" || user?.role === "MASTER"
 
-  const [activeTab, setActiveTab] = useState<"account" | "branding">("account")
+  const rawTab = searchParams.get("tab")
+  const initialTab: ProfileTab =
+    rawTab === "appearance"
+      ? "appearance"
+      : rawTab === "branding" && isSolo
+        ? "branding"
+        : "account"
+
+  const [activeTab, setActiveTab] = useState<ProfileTab>(initialTab)
+
+  const handleSelectTab = (tab: ProfileTab) => {
+    setActiveTab(tab)
+    setSearchParams(tab === "account" ? {} : { tab }, { replace: true })
+  }
 
   // Assinatura Oficial (MANAGER/SOLO/MASTER via tenant_settings)
   const [signatureUrl, setSignatureUrl] = useState("")
@@ -188,7 +206,8 @@ export const ProfilePage: React.FC = () => {
       toast({
         title: "Código enviado",
         description:
-          res?.message || "Verifique seu e-mail para obter o código de confirmação.",
+          res?.message ||
+          "Verifique seu e-mail para obter o código de confirmação.",
       })
     } catch (error) {
       toast({
@@ -215,7 +234,8 @@ export const ProfilePage: React.FC = () => {
       toast({
         variant: "destructive",
         title: "Código obrigatório",
-        description: "Solicite e informe o código enviado por e-mail para desativar o MFA.",
+        description:
+          "Solicite e informe o código enviado por e-mail para desativar o MFA.",
       })
       return
     }
@@ -268,95 +288,137 @@ export const ProfilePage: React.FC = () => {
           variant="ghost"
           size="sm"
           onClick={() => goBack("/")}
-          className="text-xs text-slate-500 hover:text-slate-900 gap-1.5"
+          className="text-xs text-muted-foreground hover:text-foreground gap-1.5"
         >
-          <ArrowLeft className="h-4 w-4" />
-          Voltar
+          <ArrowLeft className="h-4 w-4" strokeWidth={1.75} />
+          <span>Voltar</span>
         </Button>
       </div>
 
       <PageHeader
         title="Minha Conta"
-        description="Dados da sua identidade autenticada, segurança MFA, assinatura e encerramento de sessão."
+        description="Gerencie sua identidade autenticada, segurança MFA, assinatura oficial e preferências visuais do MediPro."
       />
 
-      {isSolo && (
-        <div className="border-b border-slate-200">
-          <nav className="-mb-px flex space-x-6 overflow-x-auto">
-            <Button
-              type="button"
-              variant="unstyled"
-              size="auto"
-              onClick={() => setActiveTab("account")}
-              className={`flex items-center gap-2 py-3 px-1 border-b-2 font-semibold text-xs transition-colors shrink-0 ${
+      {/* Navegação por Abas */}
+      <div className="border-b border-border">
+        <nav className="-mb-px flex space-x-5 md:space-x-6 overflow-x-auto flex-nowrap scrollbar-none">
+          <Button
+            type="button"
+            variant="unstyled"
+            size="auto"
+            onClick={() => handleSelectTab("account")}
+            className={`flex min-h-11 md:min-h-0 items-center gap-2 py-3 px-1 border-b-2 font-semibold text-xs transition-colors shrink-0 ${
+              activeTab === "account"
+                ? "border-primary text-foreground"
+                : "border-transparent text-muted-foreground hover:text-foreground hover:border-border"
+            }`}
+          >
+            <UserIcon
+              className={`h-4 w-4 ${
                 activeTab === "account"
-                  ? "border-amber-500 text-slate-900"
-                  : "border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300"
+                  ? "text-primary"
+                  : "text-muted-foreground"
               }`}
-            >
-              <UserIcon className="h-4 w-4 text-amber-500" />
-              <span>Dados Pessoais &amp; Conta</span>
-            </Button>
+              strokeWidth={1.75}
+            />
+            <span>Perfil &amp; Segurança</span>
+          </Button>
 
+          <Button
+            type="button"
+            variant="unstyled"
+            size="auto"
+            onClick={() => handleSelectTab("appearance")}
+            className={`flex items-center gap-2 py-3 px-1 border-b-2 font-semibold text-xs transition-colors shrink-0 ${
+              activeTab === "appearance"
+                ? "border-primary text-foreground"
+                : "border-transparent text-muted-foreground hover:text-foreground hover:border-border"
+            }`}
+          >
+            <SunMoon
+              className={`h-4 w-4 ${
+                activeTab === "appearance"
+                  ? "text-primary"
+                  : "text-muted-foreground"
+              }`}
+              strokeWidth={1.75}
+            />
+            <span>Aparência &amp; Temas</span>
+          </Button>
+
+          {isSolo && (
             <Button
               type="button"
               variant="unstyled"
               size="auto"
-              onClick={() => setActiveTab("branding")}
+              onClick={() => handleSelectTab("branding")}
               className={`flex items-center gap-2 py-3 px-1 border-b-2 font-semibold text-xs transition-colors shrink-0 ${
                 activeTab === "branding"
-                  ? "border-amber-500 text-slate-900"
-                  : "border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300"
+                  ? "border-primary text-foreground"
+                  : "border-transparent text-muted-foreground hover:text-foreground hover:border-border"
               }`}
             >
-              <Palette className="h-4 w-4 text-amber-500" />
+              <Palette
+                className={`h-4 w-4 ${
+                  activeTab === "branding"
+                    ? "text-primary"
+                    : "text-muted-foreground"
+                }`}
+                strokeWidth={1.75}
+              />
               <span>Identidade Comercial (Papel Timbrado)</span>
             </Button>
-          </nav>
-        </div>
-      )}
+          )}
+        </nav>
+      </div>
 
-      {isSolo && activeTab === "branding" ? (
+      {activeTab === "appearance" ? (
+        <ThemeSelectorGrid />
+      ) : isSolo && activeTab === "branding" ? (
         <BrandIdentityFormTab />
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2 space-y-6">
             {/* Resumo da Conta */}
-            <Card className="border-slate-200/90 shadow-2xs bg-white">
+            <Card className="border-border shadow-card bg-card">
               <CardHeader className="pb-4">
                 <CardTitle className="text-lg">Perfil Autenticado</CardTitle>
                 <CardDescription>
-                  Identidade gerenciada pelo Identity API e vínculo no workspace ativo.
+                  Identidade gerenciada pelo Identity API e vínculo no workspace
+                  ativo.
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-5">
                 {isLoadingAuthMe ? (
                   <Skeleton className="h-24 w-full rounded-xl" />
                 ) : (
-                  <div className="flex flex-col sm:flex-row sm:items-center gap-4 p-4 rounded-xl border border-slate-100 bg-slate-50/70">
-                    <Avatar className="h-16 w-16 border-2 border-slate-200 text-lg font-bold bg-amber-500/10 text-amber-700">
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-4 p-4 rounded-xl border border-border bg-muted/40">
+                    <Avatar className="h-16 w-16 border-2 border-border text-lg font-bold bg-primary/10 text-primary">
                       <AvatarImage src={user?.avatarUrl} alt={displayName} />
                       <AvatarFallback>{userInitials}</AvatarFallback>
                     </Avatar>
 
                     <div className="space-y-1 flex-1 min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="text-base font-bold text-slate-900">
+                        <h3 className="font-display text-base font-bold text-foreground">
                           {displayName}
                         </h3>
                         {authMe?.emailVerified && (
-                          <Badge className="bg-emerald-50 text-emerald-700 border-emerald-200 text-[10px]">
-                            E-mail verificado
-                          </Badge>
+                          <StatusBadge
+                            status="approved"
+                            label="E-mail verificado"
+                            size="sm"
+                          />
                         )}
                       </div>
-                      <p className="text-xs text-slate-600 flex items-center gap-1.5">
-                        <Mail className="h-3.5 w-3.5 text-slate-400" />
+                      <p className="text-xs text-muted-foreground flex items-center gap-1.5">
+                        <Mail className="h-3.5 w-3.5" strokeWidth={1.75} />
                         {displayEmail}
                       </p>
                       {displayPhone && (
-                        <p className="text-xs text-slate-500 flex items-center gap-1.5">
-                          <Phone className="h-3.5 w-3.5 text-slate-400" />
+                        <p className="text-xs text-muted-foreground flex items-center gap-1.5 tabular-nums">
+                          <Phone className="h-3.5 w-3.5" strokeWidth={1.75} />
                           {formatPhoneDisplay(displayPhone)}
                         </p>
                       )}
@@ -367,17 +429,20 @@ export const ProfilePage: React.FC = () => {
                 {canEditCompanySignature && (
                   <form
                     onSubmit={handleSaveSignature}
-                    className="rounded-xl border border-amber-200/80 bg-amber-50/40 p-4 space-y-4"
+                    className="rounded-xl border border-primary/25 bg-primary/5 p-4 space-y-4"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <h4 className="text-xs font-bold text-slate-900 flex items-center gap-1.5 uppercase tracking-wider">
-                          <PenTool className="h-3.5 w-3.5 text-amber-600" />
+                        <h4 className="text-xs font-bold text-foreground flex items-center gap-1.5 uppercase tracking-wider">
+                          <PenTool
+                            className="h-3.5 w-3.5 text-primary"
+                            strokeWidth={1.75}
+                          />
                           <span>Assinatura Digital Oficial (PNG ou SVG)</span>
                         </h4>
-                        <p className="text-[11px] text-slate-600 mt-0.5">
-                          Obrigatória para enviar orçamentos, gerar link público e
-                          carimbar aprovações.
+                        <p className="text-[11px] text-muted-foreground mt-0.5">
+                          Obrigatória para enviar orçamentos, gerar link público
+                          e carimbar aprovações.
                         </p>
                       </div>
                     </div>
@@ -386,22 +451,22 @@ export const ProfilePage: React.FC = () => {
                       <Skeleton className="h-24 w-full rounded-xl" />
                     ) : (
                       <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
-                        <div className="sm:col-span-5 flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-white p-4 min-h-[104px] text-center">
+                        <div className="sm:col-span-5 flex flex-col items-center justify-center rounded-xl border border-dashed border-border bg-card p-4 min-h-[104px] text-center">
                           {signatureUrl ? (
                             <div className="w-full space-y-1.5">
                               <img
                                 src={signatureUrl}
                                 alt="Preview da assinatura"
-                                className="max-h-14 w-auto mx-auto object-contain"
+                                className="max-h-14 w-auto mx-auto object-contain rounded bg-white p-1"
                               />
-                              <div className="w-4/5 mx-auto border-t border-slate-300 pt-1">
-                                <span className="text-[11px] font-semibold text-slate-700 block truncate">
+                              <div className="w-4/5 mx-auto border-t border-border pt-1">
+                                <span className="text-[11px] font-semibold text-foreground block truncate">
                                   {signatureName || "Nome obrigatório"}
                                 </span>
                               </div>
                             </div>
                           ) : (
-                            <span className="text-[11px] text-slate-400">
+                            <span className="text-[11px] text-muted-foreground">
                               Envie sua assinatura (PNG/SVG)
                             </span>
                           )}
@@ -425,9 +490,12 @@ export const ProfilePage: React.FC = () => {
                               onClick={() =>
                                 signatureFileInputRef.current?.click()
                               }
-                              className="h-9 text-xs font-semibold gap-1.5 bg-white border-slate-300"
+                              className="h-9 text-xs font-semibold gap-1.5"
                             >
-                              <Upload className="h-3.5 w-3.5 text-amber-600" />
+                              <Upload
+                                className="h-3.5 w-3.5 text-primary"
+                                strokeWidth={1.75}
+                              />
                               <span>
                                 {signatureUrl
                                   ? "Trocar Assinatura"
@@ -442,9 +510,12 @@ export const ProfilePage: React.FC = () => {
                                 size="sm"
                                 disabled={updateSettingsMutation.isPending}
                                 onClick={() => setSignatureUrl("")}
-                                className="h-9 text-xs text-rose-600 hover:bg-rose-50 gap-1"
+                                className="h-9 text-xs text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 gap-1"
                               >
-                                <Trash2 className="h-3.5 w-3.5" />
+                                <Trash2
+                                  className="h-3.5 w-3.5"
+                                  strokeWidth={1.75}
+                                />
                                 <span>Remover</span>
                               </Button>
                             )}
@@ -462,20 +533,23 @@ export const ProfilePage: React.FC = () => {
                                 }
                               }}
                               placeholder="Nome na assinatura *"
-                              className="h-9 text-xs bg-white"
+                              className="h-9 text-xs"
                             />
                             <Input
                               value={signerRole}
                               disabled={updateSettingsMutation.isPending}
                               onChange={(e) => setSignerRole(e.target.value)}
                               placeholder="Cargo / CREA (opcional)"
-                              className="h-9 text-xs bg-white"
+                              className="h-9 text-xs"
                             />
                           </div>
 
                           {signatureError && (
-                            <p className="text-[11px] font-medium text-rose-600 flex items-center gap-1">
-                              <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                            <p className="text-[11px] font-medium text-rose-600 dark:text-rose-400 flex items-center gap-1">
+                              <AlertCircle
+                                className="h-3.5 w-3.5 shrink-0"
+                                strokeWidth={1.75}
+                              />
                               <span>{signatureError}</span>
                             </p>
                           )}
@@ -485,9 +559,9 @@ export const ProfilePage: React.FC = () => {
                               type="submit"
                               size="sm"
                               disabled={updateSettingsMutation.isPending}
-                              className="gap-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold h-9 px-4"
+                              className="gap-2 text-xs h-9 px-4"
                             >
-                              <Save className="h-3.5 w-3.5 text-amber-400" />
+                              <Save className="h-3.5 w-3.5" strokeWidth={1.75} />
                               <span>
                                 {updateSettingsMutation.isPending
                                   ? "Salvando..."
@@ -504,37 +578,36 @@ export const ProfilePage: React.FC = () => {
             </Card>
 
             {/* Autenticação em 2 Etapas (MFA) */}
-            <Card className="border-slate-200/90 shadow-2xs bg-white">
+            <Card className="border-border shadow-card bg-card">
               <CardHeader className="pb-3">
                 <div className="flex items-center justify-between gap-2">
                   <div>
                     <CardTitle className="text-base flex items-center gap-2">
-                      <KeyRound className="h-4 w-4 text-amber-600" />
-                      Autenticação Multifator (MFA)
+                      <KeyRound
+                        className="h-4 w-4 text-primary"
+                        strokeWidth={1.75}
+                      />
+                      <span>Autenticação Multifator (MFA)</span>
                     </CardTitle>
-                    <CardDescription className="text-xs">
-                      Gerencie o recebimento do código de segurança em 2 etapas no seu e-mail.
+                    <CardDescription className="text-xs mt-0.5">
+                      Gerencie o recebimento do código de segurança em 2 etapas no
+                      seu e-mail.
                     </CardDescription>
                   </div>
                   {authMe && (
-                    <Badge
-                      variant="outline"
-                      className={
-                        authMe.mfaEnabled
-                          ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                          : "bg-slate-100 text-slate-600 border-slate-200"
-                      }
-                    >
-                      {authMe.mfaEnabled ? "MFA Ativo" : "MFA Desativado"}
-                    </Badge>
+                    <StatusBadge
+                      status={authMe.mfaEnabled ? "active" : "inactive"}
+                      label={authMe.mfaEnabled ? "MFA Ativo" : "MFA Desativado"}
+                      size="sm"
+                    />
                   )}
                 </div>
               </CardHeader>
               <CardContent>
                 <form onSubmit={handleToggleMfa} className="space-y-3">
                   {authMe?.mfaEnabled && (
-                    <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                      <span className="text-xs text-slate-600">
+                    <div className="rounded-lg border border-border bg-muted/50 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <span className="text-xs text-muted-foreground">
                         {disableCodeSent
                           ? "Código enviado para seu e-mail. Informe abaixo com sua senha atual."
                           : "Para desativar o MFA, solicite um código de confirmação por e-mail."}
@@ -554,22 +627,25 @@ export const ProfilePage: React.FC = () => {
                     </div>
                   )}
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                     <Input
                       type="password"
+                      autoComplete="current-password"
                       placeholder="Senha atual *"
                       value={mfaPassword}
                       disabled={updateMfaMutation.isPending}
                       onChange={(e) => setMfaPassword(e.target.value)}
-                      className="h-9 text-xs"
+                      className="md:h-9 md:text-xs"
                     />
                     {authMe?.mfaEnabled && (
                       <Input
+                        inputMode="numeric"
+                        autoComplete="one-time-code"
                         placeholder="Código enviado por e-mail *"
                         value={mfaCode}
                         disabled={updateMfaMutation.isPending}
                         onChange={(e) => setMfaCode(e.target.value)}
-                        className="h-9 text-xs font-mono"
+                        className="md:h-9 md:text-xs font-mono"
                       />
                     )}
                   </div>
@@ -582,8 +658,8 @@ export const ProfilePage: React.FC = () => {
                       disabled={updateMfaMutation.isPending}
                       className={
                         authMe?.mfaEnabled
-                          ? "text-xs text-rose-700 border-rose-200 hover:bg-rose-50"
-                          : "text-xs bg-slate-900 text-white hover:bg-slate-800"
+                          ? "w-full sm:w-auto min-h-11 md:min-h-0 text-xs text-rose-700 dark:text-rose-300 border-rose-500/30 hover:bg-rose-500/10"
+                          : "w-full sm:w-auto min-h-11 md:min-h-0 text-xs"
                       }
                     >
                       {updateMfaMutation.isPending
@@ -598,19 +674,20 @@ export const ProfilePage: React.FC = () => {
             </Card>
 
             {/* Encerrar Sessão */}
-            <Card className="border-rose-200 bg-rose-50/20 shadow-2xs">
+            <Card className="border-rose-500/30 bg-rose-500/5 shadow-2xs">
               <CardHeader className="pb-3">
-                <CardTitle className="text-base text-rose-800 flex items-center gap-2">
-                  <UserIcon className="h-4 w-4" />
-                  Sessão no Dispositivo
+                <CardTitle className="text-base text-rose-700 dark:text-rose-300 flex items-center gap-2">
+                  <UserIcon className="h-4 w-4" strokeWidth={1.75} />
+                  <span>Sessão no Dispositivo</span>
                 </CardTitle>
                 <CardDescription>
-                  Encerre sua sessão revogando os tokens de acesso neste navegador.
+                  Encerre sua sessão revogando os tokens de acesso neste
+                  navegador.
                 </CardDescription>
               </CardHeader>
               <CardContent className="pt-2">
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-                  <p className="text-xs text-slate-600">
+                  <p className="text-xs text-muted-foreground">
                     Você precisará autenticar novamente no próximo acesso.
                   </p>
 
@@ -618,10 +695,10 @@ export const ProfilePage: React.FC = () => {
                     type="button"
                     variant="destructive"
                     onClick={() => void handleLogout()}
-                    className="gap-2 shrink-0 bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold h-9 px-4"
+                    className="gap-2 shrink-0 text-xs h-9 px-4"
                   >
-                    <LogOut className="h-4 w-4" />
-                    Sair da conta
+                    <LogOut className="h-4 w-4" strokeWidth={1.75} />
+                    <span>Sair da conta</span>
                   </Button>
                 </div>
               </CardContent>
@@ -630,42 +707,55 @@ export const ProfilePage: React.FC = () => {
 
           {/* Lateral Credencial */}
           <div className="space-y-6">
-            <Card className="border-slate-200/90 shadow-2xs bg-white">
-              <CardHeader className="pb-3 border-b border-slate-100">
-                <CardTitle className="text-sm font-bold text-slate-800">
+            <Card className="border-border shadow-card bg-card">
+              <CardHeader className="pb-3 border-b border-border/70">
+                <CardTitle className="text-sm font-bold text-foreground">
                   Credencial no Workspace
                 </CardTitle>
                 <CardDescription className="text-xs">
-                  {user?.companyName || currentTenant?.name || "Ambiente MediPro"}
+                  {user?.companyName ||
+                    currentTenant?.name ||
+                    "Ambiente MediPro"}
                 </CardDescription>
               </CardHeader>
               <CardContent className="pt-4 space-y-4">
                 <div className="space-y-1">
-                  <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider block">
+                  <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block">
                     E-mail de Login
                   </span>
-                  <div className="flex items-center gap-2 text-xs font-medium text-slate-800">
-                    <Mail className="h-3.5 w-3.5 text-amber-600 shrink-0" />
+                  <div className="flex items-center gap-2 text-xs font-medium text-foreground">
+                    <Mail
+                      className="h-3.5 w-3.5 text-primary shrink-0"
+                      strokeWidth={1.75}
+                    />
                     <span className="truncate">{displayEmail}</span>
                   </div>
                 </div>
 
                 <div className="space-y-1">
-                  <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider block">
+                  <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block">
                     Perfil de Acesso (RBAC)
                   </span>
-                  <div className="flex items-center gap-2 text-xs font-medium text-slate-800">
-                    <ShieldCheck className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
-                    <span>{roleLabels[user?.role || "MEMBER"] || user?.role}</span>
+                  <div className="flex items-center gap-2 text-xs font-medium text-foreground">
+                    <ShieldCheck
+                      className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0"
+                      strokeWidth={1.75}
+                    />
+                    <span>
+                      {roleLabels[user?.role || "MEMBER"] || user?.role}
+                    </span>
                   </div>
                 </div>
 
                 <div className="space-y-1">
-                  <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider block">
+                  <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block">
                     Plano do Workspace
                   </span>
-                  <div className="flex items-center gap-2 text-xs font-medium text-slate-800">
-                    <CreditCard className="h-3.5 w-3.5 text-blue-600 shrink-0" />
+                  <div className="flex items-center gap-2 text-xs font-medium text-foreground">
+                    <CreditCard
+                      className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400 shrink-0"
+                      strokeWidth={1.75}
+                    />
                     <span>
                       {currentTenant?.entitlement?.planName ||
                         user?.plano ||
@@ -675,12 +765,19 @@ export const ProfilePage: React.FC = () => {
                 </div>
 
                 <div className="space-y-1">
-                  <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider block">
+                  <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block">
                     Status
                   </span>
-                  <div className="flex items-center gap-2 text-xs font-semibold text-emerald-700">
-                    <Calendar className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
-                    <span>{authMe?.status === "active" || !authMe ? "Ativo e Verificado" : authMe.status}</span>
+                  <div className="flex items-center gap-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                    <Calendar
+                      className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0"
+                      strokeWidth={1.75}
+                    />
+                    <span>
+                      {authMe?.status === "active" || !authMe
+                        ? "Ativo e Verificado"
+                        : authMe.status}
+                    </span>
                   </div>
                 </div>
               </CardContent>

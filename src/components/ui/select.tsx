@@ -135,19 +135,20 @@ const Select = React.forwardRef<HTMLButtonElement, SelectProps>(
             title={title}
             aria-label={ariaLabel}
             className={cn(
-              "group flex h-10 w-full items-center justify-between rounded-md border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-slate-900 shadow-2xs transition-colors hover:border-slate-300 hover:bg-white hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/20 focus-visible:border-amber-500 disabled:cursor-not-allowed disabled:opacity-50",
+              "group flex min-h-11 h-11 md:min-h-0 md:h-10 w-full items-center justify-between rounded-lg border border-input bg-card px-3 py-2 text-base md:text-sm font-normal text-foreground shadow-2xs transition-colors hover:border-ring/40 hover:bg-card hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/25 focus-visible:border-ring disabled:cursor-not-allowed disabled:opacity-50",
               className
             )}
           >
             <span
               className={cn(
                 "truncate text-left",
-                (!selectedOption || selectedOption.disabled) && "text-slate-400"
+                (!selectedOption || selectedOption.disabled) &&
+                  "text-muted-foreground"
               )}
             >
               {displayLabel}
             </span>
-            <ChevronDown className="ml-2 h-4 w-4 shrink-0 text-slate-400 transition-transform duration-150 group-data-[state=open]:rotate-180" />
+            <ChevronDown className="ml-2 h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-150 group-data-[state=open]:rotate-180" />
           </Button>
         </DropdownMenuPrimitive.Trigger>
 
@@ -155,10 +156,10 @@ const Select = React.forwardRef<HTMLButtonElement, SelectProps>(
           <DropdownMenuPrimitive.Content
             align="start"
             sideOffset={4}
-            className="z-[80] min-w-[var(--radix-dropdown-menu-trigger-width)] max-w-[min(92vw,28rem)] max-h-72 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 text-slate-800 shadow-lg ring-1 ring-black/5 animate-in fade-in-0 zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[side=bottom]:slide-in-from-top-2 data-[side=top]:slide-in-from-bottom-2"
+            className="z-[80] min-w-[var(--radix-dropdown-menu-trigger-width)] max-w-[min(92vw,28rem)] max-h-72 overflow-y-auto rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-elevated animate-in fade-in-0 zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[side=bottom]:slide-in-from-top-2 data-[side=top]:slide-in-from-bottom-2"
           >
             {options.length === 0 ? (
-              <div className="px-2.5 py-2 text-xs text-slate-400">
+              <div className="px-2.5 py-2 text-xs text-muted-foreground">
                 Nenhuma opção disponível
               </div>
             ) : (
@@ -170,13 +171,13 @@ const Select = React.forwardRef<HTMLButtonElement, SelectProps>(
                     disabled={opt.disabled}
                     onSelect={() => handleSelect(opt.value)}
                     className={cn(
-                      "relative flex w-full cursor-pointer select-none items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs font-medium outline-none transition-colors focus:bg-slate-100 focus:text-slate-900 data-[disabled]:pointer-events-none data-[disabled]:opacity-40",
-                      isSelected && "bg-amber-50/80 text-amber-950 font-semibold"
+                      "relative flex min-h-11 md:min-h-0 w-full cursor-pointer select-none items-center justify-between gap-2 rounded-lg px-3 py-2.5 md:px-2.5 md:py-2 text-sm md:text-xs font-medium outline-none transition-colors focus:bg-accent focus:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-40",
+                      isSelected && "bg-primary/10 text-primary font-semibold"
                     )}
                   >
                     <span className="truncate">{opt.label}</span>
                     {isSelected && (
-                      <Check className="h-3.5 w-3.5 shrink-0 text-amber-600" />
+                      <Check className="h-3.5 w-3.5 shrink-0 text-primary" />
                     )}
                   </DropdownMenuPrimitive.Item>
                 )

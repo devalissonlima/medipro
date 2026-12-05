@@ -5,6 +5,7 @@ import {
   ShieldCheck,
   Users,
 } from "lucide-react"
+import { StatusBadge } from "@/components/shared/StatusBadge"
 import { Badge } from "@/components/ui/badge"
 import {
   Card,
@@ -46,36 +47,29 @@ export function PlanOverview() {
 
   return (
     <div className="space-y-6">
-      <Card className="border-amber-200/80 bg-gradient-to-r from-amber-500/10 via-amber-500/5 to-transparent">
+      <Card className="border-primary/30 bg-gradient-to-r from-primary/10 via-primary/5 to-card">
         <CardHeader className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
-              <Badge className="bg-amber-500 text-slate-950 font-bold hover:bg-amber-400">
+              <Badge className="bg-primary text-primary-foreground font-bold">
                 {entitlement?.planName || "Plano Ativo"}
               </Badge>
               {entitlement?.planCode && (
                 <Badge
                   variant="outline"
-                  className="font-mono text-[11px] bg-white border-slate-300 text-slate-700"
+                  className="font-mono text-[11px] bg-card border-border text-foreground"
                 >
                   {entitlement.planCode}
                 </Badge>
               )}
-              <Badge
-                variant="outline"
-                className="text-emerald-700 bg-emerald-50 border-emerald-300"
-              >
-                {entitlement?.status === "active" || !entitlement
-                  ? "Ativo"
-                  : entitlement.status}
-              </Badge>
+              <StatusBadge status={entitlement?.status || "active"} size="sm" />
             </div>
-            <CardTitle className="text-2xl text-slate-900 pt-1">
+            <CardTitle className="font-display text-2xl text-foreground pt-1">
               {tenantName}
             </CardTitle>
-            <CardDescription className="text-slate-600 text-xs">
+            <CardDescription className="text-muted-foreground text-xs">
               Tipo de workspace:{" "}
-              <strong>
+              <strong className="text-foreground">
                 {tenantType === "solo"
                   ? "Autônomo Individual (SOLO)"
                   : "Empresa / Construtora"}
@@ -85,18 +79,24 @@ export function PlanOverview() {
                 : ""}
             </CardDescription>
           </div>
-          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-amber-500/15 text-amber-700 border border-amber-300 shrink-0">
-            <CreditCard className="h-6 w-6" />
+          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary/15 text-primary border border-primary/30 shrink-0">
+            <CreditCard className="h-6 w-6" strokeWidth={1.75} />
           </div>
         </CardHeader>
         <CardContent>
-          <div className="flex flex-wrap gap-6 pt-3 border-t border-amber-200/40 text-xs text-slate-700">
+          <div className="flex flex-wrap gap-6 pt-3 border-t border-primary/20 text-xs text-foreground/90 tabular-nums">
             <div className="flex items-center gap-1.5">
-              <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+              <CheckCircle2
+                className="h-4 w-4 text-emerald-600 dark:text-emerald-400"
+                strokeWidth={1.75}
+              />
               <span>Até {maxSeats} licenças de equipe</span>
             </div>
             <div className="flex items-center gap-1.5">
-              <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+              <CheckCircle2
+                className="h-4 w-4 text-emerald-600 dark:text-emerald-400"
+                strokeWidth={1.75}
+              />
               <span>
                 {maxProjects > 0
                   ? `Até ${maxProjects} obras ativas simultâneas`
@@ -104,7 +104,10 @@ export function PlanOverview() {
               </span>
             </div>
             <div className="flex items-center gap-1.5">
-              <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+              <CheckCircle2
+                className="h-4 w-4 text-emerald-600 dark:text-emerald-400"
+                strokeWidth={1.75}
+              />
               <span>
                 Até {entitlement?.maxMembersPerProject ?? 0} membros por projeto
               </span>
@@ -114,80 +117,86 @@ export function PlanOverview() {
       </Card>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <Card className="border-slate-200/90 bg-white shadow-2xs">
+        <Card className="border-border bg-card shadow-card">
           <CardContent className="p-5 space-y-3">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+              <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
                 Licenças de Equipe
               </span>
-              <Users className="h-4 w-4 text-amber-600" />
+              <Users className="h-4 w-4 text-primary" strokeWidth={1.75} />
             </div>
-            <div className="flex items-baseline justify-between">
-              <span className="text-2xl font-bold text-slate-900">
+            <div className="flex items-baseline justify-between tabular-nums">
+              <span className="font-display text-2xl font-bold text-foreground">
                 {usedSeats} / {maxSeats}
               </span>
-              <span className="text-xs font-mono text-slate-500">
+              <span className="text-xs font-mono text-muted-foreground">
                 {seatsPercent}%
               </span>
             </div>
-            <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden">
+            <div className="h-2 w-full rounded-full bg-muted overflow-hidden">
               <div
-                className="h-full rounded-full bg-amber-500"
+                className="h-full rounded-full bg-primary transition-all"
                 style={{ width: `${seatsPercent}%` }}
               />
             </div>
-            <p className="text-[11px] text-slate-500">
+            <p className="text-[11px] text-muted-foreground tabular-nums">
               {usage?.activeMembersCount ?? 0} ativos ·{" "}
               {usage?.invitedMembersCount ?? 0} convites pendentes
             </p>
           </CardContent>
         </Card>
 
-        <Card className="border-slate-200/90 bg-white shadow-2xs">
+        <Card className="border-border bg-card shadow-card">
           <CardContent className="p-5 space-y-3">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+              <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
                 Obras Ativas
               </span>
-              <Briefcase className="h-4 w-4 text-blue-600" />
+              <Briefcase
+                className="h-4 w-4 text-sky-600 dark:text-sky-400"
+                strokeWidth={1.75}
+              />
             </div>
-            <div className="flex items-baseline justify-between">
-              <span className="text-2xl font-bold text-slate-900">
+            <div className="flex items-baseline justify-between tabular-nums">
+              <span className="font-display text-2xl font-bold text-foreground">
                 {activeProjects}
                 {maxProjects > 0 ? ` / ${maxProjects}` : ""}
               </span>
               {maxProjects > 0 && (
-                <span className="text-xs font-mono text-slate-500">
+                <span className="text-xs font-mono text-muted-foreground">
                   {projectsPercent}%
                 </span>
               )}
             </div>
             {maxProjects > 0 && (
-              <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden">
+              <div className="h-2 w-full rounded-full bg-muted overflow-hidden">
                 <div
-                  className="h-full rounded-full bg-blue-600"
+                  className="h-full rounded-full bg-sky-500 transition-all"
                   style={{ width: `${projectsPercent}%` }}
                 />
               </div>
             )}
-            <p className="text-[11px] text-slate-500">
+            <p className="text-[11px] text-muted-foreground">
               Total de obras atualmente em andamento no workspace
             </p>
           </CardContent>
         </Card>
 
-        <Card className="border-slate-200/90 bg-white shadow-2xs">
+        <Card className="border-border bg-card shadow-card">
           <CardContent className="p-5 space-y-3">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+              <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
                 Limite por Obra
               </span>
-              <ShieldCheck className="h-4 w-4 text-emerald-600" />
+              <ShieldCheck
+                className="h-4 w-4 text-emerald-600 dark:text-emerald-400"
+                strokeWidth={1.75}
+              />
             </div>
-            <span className="text-2xl font-bold text-slate-900 block">
+            <span className="font-display text-2xl font-bold text-foreground block tabular-nums">
               {entitlement?.maxMembersPerProject ?? 0} membros
             </span>
-            <p className="text-[11px] text-slate-500">
+            <p className="text-[11px] text-muted-foreground">
               Quantidade máxima de colaboradores alocados em uma mesma obra.
             </p>
           </CardContent>

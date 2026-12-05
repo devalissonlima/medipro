@@ -467,6 +467,7 @@ export function BrandIdentityFormTab({
                         </div>
                       </div>
                       <Input
+                        inputMode="numeric"
                         value={documentNumber}
                         disabled={isSaving}
                         maxLength={documentType === "cpf" ? 14 : 18}
@@ -480,7 +481,7 @@ export function BrandIdentityFormTab({
                             ? "000.000.000-00"
                             : "00.000.000/0001-00"
                         }
-                        className="h-9 text-xs font-mono"
+                        className="md:h-9 md:text-xs font-mono"
                       />
                     </div>
 
@@ -489,12 +490,15 @@ export function BrandIdentityFormTab({
                         Telefone Comercial
                       </label>
                       <Input
+                        type="tel"
+                        inputMode="tel"
+                        autoComplete="tel"
                         value={phone}
                         maxLength={15}
                         disabled={isSaving}
                         onChange={(e) => setPhone(maskPhone(e.target.value))}
                         placeholder="(11) 3333-4444"
-                        className="h-9 text-xs"
+                        className="md:h-9 md:text-xs"
                       />
                     </div>
 
@@ -503,28 +507,33 @@ export function BrandIdentityFormTab({
                         WhatsApp
                       </label>
                       <Input
+                        type="tel"
+                        inputMode="tel"
+                        autoComplete="tel"
                         value={whatsapp}
                         maxLength={15}
                         disabled={isSaving}
                         onChange={(e) => setWhatsapp(maskPhone(e.target.value))}
                         placeholder="(11) 99999-9999"
-                        className="h-9 text-xs"
+                        className="md:h-9 md:text-xs"
                       />
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                     <div className="space-y-1.5">
                       <label className="text-xs font-semibold text-slate-700">
                         E-mail Comercial
                       </label>
                       <Input
                         type="email"
+                        inputMode="email"
+                        autoComplete="email"
                         value={email}
                         disabled={isSaving}
                         onChange={(e) => setEmail(e.target.value)}
                         placeholder="orcamentos@empresa.com.br"
-                        className="h-9 text-xs"
+                        className="md:h-9 md:text-xs"
                       />
                     </div>
 
@@ -533,11 +542,12 @@ export function BrandIdentityFormTab({
                         Endereço / Área de Atendimento
                       </label>
                       <Input
+                        autoComplete="street-address"
                         value={address}
                         disabled={isSaving}
                         onChange={(e) => setAddress(e.target.value)}
                         placeholder="Rua Exemplo, 100 - São Paulo/SP"
-                        className="h-9 text-xs"
+                        className="md:h-9 md:text-xs"
                       />
                     </div>
                   </div>
@@ -564,8 +574,8 @@ export function BrandIdentityFormTab({
                             onClick={() => setPrimaryColor(preset.hex)}
                             className={`inline-flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-all ${
                               isSelected
-                                ? "border-slate-900 bg-slate-900 text-white shadow-2xs"
-                                : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                                ? "border-primary bg-primary text-primary-foreground shadow-2xs font-semibold"
+                                : "border-border bg-card text-foreground hover:bg-muted"
                             }`}
                           >
                             <span
@@ -778,13 +788,13 @@ export function BrandIdentityFormTab({
                 </>
               )}
 
-              <div className="flex justify-end pt-2 border-t border-slate-100">
+              <div className="flex justify-end pt-3 border-t border-border">
                 <Button
                   type="submit"
                   disabled={isSaving}
-                  className="gap-2 bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs h-10 px-5 shadow-xs"
+                  className="w-full sm:w-auto min-h-11 md:min-h-0 gap-2 text-xs md:h-10 px-5"
                 >
-                  <Save className="h-4 w-4 text-amber-400" />
+                  <Save className="h-4 w-4" strokeWidth={1.75} />
                   <span>
                     {isSaving ? "Salvando..." : headerMeta.submitLabel}
                   </span>

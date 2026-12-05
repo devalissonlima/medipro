@@ -52,8 +52,8 @@ export function SettingsPage() {
         description="Personalização timbrada, assinatura digital oficial, políticas operacionais, catálogo geral e workspaces."
       />
 
-      <div className="border-b border-slate-200">
-        <nav className="-mb-px flex space-x-6 overflow-x-auto">
+      <div className="border-b border-border">
+        <nav className="-mb-px flex space-x-5 md:space-x-6 overflow-x-auto flex-nowrap scrollbar-none">
           {SETTINGS_TABS.map((tab) => {
             const Icon = tab.icon
             const isActive = activeTab === tab.id
@@ -64,13 +64,18 @@ export function SettingsPage() {
                 variant="unstyled"
                 size="auto"
                 onClick={() => handleSelectTab(tab.id)}
-                className={`flex items-center gap-2 py-3 px-1 border-b-2 font-semibold text-xs transition-colors shrink-0 ${
+                className={`flex min-h-11 md:min-h-0 items-center gap-2 py-3 px-1 border-b-2 font-semibold text-xs transition-colors shrink-0 ${
                   isActive
-                    ? "border-amber-500 text-slate-900"
-                    : "border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300"
+                    ? "border-primary text-foreground"
+                    : "border-transparent text-muted-foreground hover:text-foreground hover:border-border"
                 }`}
               >
-                <Icon className="h-4 w-4 text-amber-500" />
+                <Icon
+                  className={`h-4 w-4 ${
+                    isActive ? "text-primary" : "text-muted-foreground"
+                  }`}
+                  strokeWidth={1.75}
+                />
                 <span>{tab.label}</span>
               </Button>
             )

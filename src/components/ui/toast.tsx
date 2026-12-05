@@ -22,18 +22,18 @@ const ToastViewport = React.forwardRef<
 ToastViewport.displayName = ToastPrimitives.Viewport.displayName
 
 const toastVariants = cva(
-  "group pointer-events-auto relative flex w-full items-center justify-between space-x-3 overflow-hidden rounded-xl border p-4 pr-6 shadow-lg transition-all data-[swipe=cancel]:translate-x-0 data-[swipe=end]:translate-x-[var(--radix-toast-swipe-end-x)] data-[swipe=move]:translate-x-[var(--radix-toast-swipe-move-x)] data-[swipe=move]:transition-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[swipe=end]:animate-out data-[state=closed]:fade-out-80 data-[state=closed]:slide-out-to-right-full data-[state=open]:slide-in-from-top-full data-[state=open]:sm:slide-in-from-bottom-full",
+  "group pointer-events-auto relative flex w-full items-center justify-between space-x-3 overflow-hidden rounded-xl border p-4 pr-7 shadow-elevated transition-all data-[swipe=cancel]:translate-x-0 data-[swipe=end]:translate-x-[var(--radix-toast-swipe-end-x)] data-[swipe=move]:translate-x-[var(--radix-toast-swipe-move-x)] data-[swipe=move]:transition-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[swipe=end]:animate-out data-[state=closed]:fade-out-80 data-[state=closed]:slide-out-to-right-full data-[state=open]:slide-in-from-top-full data-[state=open]:sm:slide-in-from-bottom-full",
   {
     variants: {
       variant: {
-        default: "border-slate-200 bg-white text-slate-900 shadow-slate-900/10",
+        default: "border-border bg-card text-card-foreground",
         success:
-          "border-emerald-200 bg-emerald-50 text-emerald-950 shadow-emerald-900/10",
+          "border-emerald-500/30 bg-emerald-50 text-emerald-950 dark:bg-emerald-950/95 dark:text-emerald-100 dark:border-emerald-500/40",
         destructive:
-          "destructive group border-rose-200 bg-rose-50 text-rose-950 shadow-rose-900/10",
+          "destructive group border-rose-500/30 bg-rose-50 text-rose-950 dark:bg-rose-950/95 dark:text-rose-100 dark:border-rose-500/40",
         warning:
-          "border-amber-200 bg-amber-50 text-amber-950 shadow-amber-900/10",
-        info: "border-blue-200 bg-blue-50 text-blue-950 shadow-blue-900/10",
+          "border-amber-500/35 bg-amber-50 text-amber-950 dark:bg-amber-950/95 dark:text-amber-100 dark:border-amber-500/40",
+        info: "border-sky-500/30 bg-sky-50 text-sky-950 dark:bg-sky-950/95 dark:text-sky-100 dark:border-sky-500/40",
       },
     },
     defaultVariants: {
@@ -64,7 +64,7 @@ const ToastAction = React.forwardRef<
   <ToastPrimitives.Action
     ref={ref}
     className={cn(
-      "inline-flex h-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-transparent px-3 text-xs font-medium transition-colors hover:bg-slate-100 focus:outline-none focus:ring-1 focus:ring-slate-950 disabled:pointer-events-none disabled:opacity-50",
+      "inline-flex h-8 shrink-0 items-center justify-center rounded-lg border border-border bg-transparent px-3 text-xs font-medium transition-colors hover:bg-muted focus:outline-none focus:ring-1 focus:ring-ring disabled:pointer-events-none disabled:opacity-50",
       className
     )}
     {...props}
@@ -79,13 +79,13 @@ const ToastClose = React.forwardRef<
   <ToastPrimitives.Close
     ref={ref}
     className={cn(
-      "absolute right-2 top-2 rounded-md p-1 text-slate-400 opacity-70 transition-opacity hover:text-slate-900 hover:opacity-100 focus:opacity-100 focus:outline-none",
+      "absolute right-2 top-2 rounded-md p-1 text-muted-foreground opacity-75 transition-opacity hover:text-foreground hover:opacity-100 focus:opacity-100 focus:outline-none",
       className
     )}
     toast-close=""
     {...props}
   >
-    <X className="h-4 w-4" />
+    <X className="h-4 w-4" strokeWidth={1.75} />
   </ToastPrimitives.Close>
 ))
 ToastClose.displayName = ToastPrimitives.Close.displayName
@@ -108,7 +108,10 @@ const ToastDescription = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <ToastPrimitives.Description
     ref={ref}
-    className={cn("text-xs text-slate-600 leading-relaxed", className)}
+    className={cn(
+      "text-xs opacity-90 leading-relaxed",
+      className
+    )}
     {...props}
   />
 ))

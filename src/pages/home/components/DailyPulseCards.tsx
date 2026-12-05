@@ -5,8 +5,7 @@ import {
   FileSpreadsheet,
   TrendingUp,
 } from "lucide-react"
-import { Card, CardContent } from "@/components/ui/card"
-import { Skeleton } from "@/components/ui/skeleton"
+import { KpiCard } from "@/components/shared/KpiCard"
 import type { DailyPulseSummary } from "@/types/activity"
 import { formatCurrency } from "@/utils/calculations"
 
@@ -19,133 +18,102 @@ export const DailyPulseCards: React.FC<DailyPulseCardsProps> = ({
   summary,
   isLoading = false,
 }) => {
-  if (isLoading) {
-    return (
-      <div className="space-y-3">
-        <Skeleton className="h-4 w-48" />
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          {Array.from({ length: 3 }).map((_, idx) => (
-            <Card key={idx} className="border-border/70 bg-card shadow-xs">
-              <CardContent className="p-4 space-y-2.5">
-                <Skeleton className="h-4 w-28" />
-                <Skeleton className="h-7 w-16" />
-                <Skeleton className="h-3 w-36" />
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      </div>
-    )
-  }
-
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between">
-        <h2 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
+        <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
           Resumo das Últimas 24h
         </h2>
-        <span className="flex items-center gap-1 text-xs text-muted-foreground">
-          <TrendingUp className="h-3 w-3 text-emerald-500" />
-          Atualizado via API
+        <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <TrendingUp
+            className="h-3.5 w-3.5 text-emerald-500"
+            strokeWidth={1.75}
+          />
+          <span>Atualizado via API</span>
         </span>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <Card className="border-border/70 bg-card shadow-xs transition-shadow hover:shadow-md">
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-muted-foreground">
-                Geradas (24h)
-              </span>
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-500/10 text-blue-600">
-                <FileSpreadsheet className="h-4 w-4" />
-              </div>
-            </div>
-            <div className="mt-2 flex items-baseline gap-2">
-              <span className="text-2xl font-bold tracking-tight text-foreground">
-                {summary.createdCount24h}
-              </span>
-              <span className="text-xs text-muted-foreground">
+      <div className="grid grid-cols-2 gap-2.5 md:gap-4 md:grid-cols-3">
+        <KpiCard
+          loading={isLoading}
+          label="Geradas (24h)"
+          icon={FileSpreadsheet}
+          tone="info"
+          value={
+            <span className="flex items-baseline gap-2">
+              <span>{summary.createdCount24h}</span>
+              <span className="text-xs font-medium text-muted-foreground font-sans">
                 {summary.createdCount24h === 1 ? "medição" : "medições"}
               </span>
-            </div>
-            <p className="mt-1 text-xs font-medium text-blue-600">
-              {summary.createdAmount24h !== null
-                ? `${formatCurrency(summary.createdAmount24h)} ${summary.amountLabel}`
-                : "Escopo técnico em acompanhamento"}
-            </p>
-          </CardContent>
-        </Card>
+            </span>
+          }
+          subtitle={
+            summary.createdAmount24h !== null ? (
+              <span className="font-medium text-sky-700 dark:text-sky-300">
+                {formatCurrency(summary.createdAmount24h)} {summary.amountLabel}
+              </span>
+            ) : (
+              "Escopo técnico em acompanhamento"
+            )
+          }
+        />
 
-        <Card className="border-border/70 bg-card shadow-xs transition-shadow hover:shadow-md">
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-muted-foreground">
-                Aprovadas (24h)
-              </span>
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-600">
-                <CheckCircle2 className="h-4 w-4" />
-              </div>
-            </div>
-            <div className="mt-2 flex items-baseline gap-2">
-              <span className="text-2xl font-bold tracking-tight text-foreground">
-                {summary.approvedCount24h}
-              </span>
-              <span className="text-xs text-muted-foreground">
+        <KpiCard
+          loading={isLoading}
+          label="Aprovadas (24h)"
+          icon={CheckCircle2}
+          tone="success"
+          value={
+            <span className="flex items-baseline gap-2">
+              <span>{summary.approvedCount24h}</span>
+              <span className="text-xs font-medium text-muted-foreground font-sans">
                 {summary.approvedCount24h === 1 ? "aprovada" : "aprovadas"}
               </span>
-            </div>
-            <p className="mt-1 text-xs font-medium text-emerald-600">
-              {summary.approvedAmount24h !== null
-                ? `${formatCurrency(summary.approvedAmount24h)} liquidados`
-                : "Valores restritos ao gestor"}
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card
-          className={`border-border/70 bg-card shadow-xs transition-shadow hover:shadow-md ${
-            summary.attentionCount > 0
-              ? "border-amber-500/40 bg-amber-500/[0.02]"
-              : ""
-          }`}
-        >
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-muted-foreground">
-                Atenção / Ajustes
+            </span>
+          }
+          subtitle={
+            summary.approvedAmount24h !== null ? (
+              <span className="font-medium text-emerald-700 dark:text-emerald-300">
+                {formatCurrency(summary.approvedAmount24h)} liquidados
               </span>
-              <div
-                className={`flex h-8 w-8 items-center justify-center rounded-lg ${
-                  summary.attentionCount > 0
-                    ? "bg-amber-500/15 text-amber-600"
-                    : "bg-muted text-muted-foreground"
-                }`}
-              >
-                <AlertTriangle className="h-4 w-4" />
-              </div>
-            </div>
-            <div className="mt-2 flex items-baseline gap-2">
+            ) : (
+              "Valores restritos ao gestor"
+            )
+          }
+        />
+
+        <KpiCard
+          loading={isLoading}
+          label="Atenção / Ajustes"
+          icon={AlertTriangle}
+          tone={summary.attentionCount > 0 ? "warning" : "default"}
+          className={
+            summary.attentionCount > 0
+              ? "border-amber-500/40 col-span-2 md:col-span-1"
+              : "col-span-2 md:col-span-1"
+          }
+          value={
+            <span className="flex items-baseline gap-2">
               <span
-                className={`text-2xl font-bold tracking-tight ${
+                className={
                   summary.attentionCount > 0
-                    ? "text-amber-600"
+                    ? "text-amber-700 dark:text-amber-300"
                     : "text-foreground"
-                }`}
+                }
               >
                 {summary.attentionCount}
               </span>
-              <span className="text-xs text-muted-foreground">
+              <span className="text-xs font-medium text-muted-foreground font-sans">
                 {summary.attentionCount === 1 ? "pendência" : "pendências"}
               </span>
-            </div>
-            <p className="mt-1 text-xs text-muted-foreground">
-              {summary.attentionCount > 0
-                ? "Necessitam revisão ou ajuste de campo"
-                : "Nenhum ajuste pendente"}
-            </p>
-          </CardContent>
-        </Card>
+            </span>
+          }
+          subtitle={
+            summary.attentionCount > 0
+              ? "Necessitam revisão ou ajuste de campo"
+              : "Nenhum ajuste pendente"
+          }
+        />
       </div>
     </div>
   )

@@ -501,8 +501,50 @@ export function BudgetFormPage() {
 
   return (
     <div className="flex flex-col min-h-full bg-slate-50/60">
-      <PageContainer className="flex-1 max-w-5xl space-y-6 pb-6">
-        <div className="flex items-center gap-3 border-b border-slate-200 pb-5">
+      <div className="md:hidden sticky top-0 z-10 bg-background/95 backdrop-blur-sm border-b border-border px-4 py-2 flex items-center gap-1.5 overflow-x-auto flex-nowrap scrollbar-none">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() =>
+            document
+              .getElementById("budget-sec-1")
+              ?.scrollIntoView({ behavior: "smooth", block: "start" })
+          }
+          className="shrink-0 min-h-10 rounded-full text-xs font-semibold px-3.5"
+        >
+          1. Dados
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() =>
+            document
+              .getElementById("budget-sec-2")
+              ?.scrollIntoView({ behavior: "smooth", block: "start" })
+          }
+          className="shrink-0 min-h-10 rounded-full text-xs font-semibold px-3.5"
+        >
+          2. Itens ({items.length})
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() =>
+            document
+              .getElementById("budget-sec-3")
+              ?.scrollIntoView({ behavior: "smooth", block: "start" })
+          }
+          className="shrink-0 min-h-10 rounded-full text-xs font-semibold px-3.5"
+        >
+          3. Ajustes
+        </Button>
+      </div>
+
+      <PageContainer className="flex-1 max-w-5xl space-y-5 md:space-y-6 pb-6">
+        <div className="hidden md:flex items-center gap-3 border-b border-slate-200 pb-5">
           <Button
             type="button"
             variant="outline"
@@ -540,10 +582,10 @@ export function BudgetFormPage() {
         )}
 
         {/* Bloco 1: Identificação */}
-        <Card className="border-slate-200/90 shadow-2xs bg-white">
+        <Card id="budget-sec-1" className="scroll-mt-16 border-slate-200/90 shadow-2xs bg-white">
           <CardHeader className="p-5 pb-3 border-b border-slate-100">
             <CardTitle className="text-sm font-bold text-slate-900 flex items-center gap-2">
-              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-slate-900 text-white text-[10px]">
+              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary text-primary-foreground text-[10px] font-bold tabular-nums">
                 1
               </span>
               Identificação da Obra &amp; Destinatário
@@ -716,22 +758,22 @@ export function BudgetFormPage() {
         </Card>
 
         {/* Bloco 2: Itens */}
-        <Card className="border-slate-200/90 shadow-2xs bg-white">
-          <CardHeader className="p-5 pb-3 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <Card id="budget-sec-2" className="scroll-mt-16 border-slate-200/90 shadow-2xs bg-white">
+          <CardHeader className="p-4 sm:p-5 pb-3 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <CardTitle className="text-sm font-bold text-slate-900 flex items-center gap-2">
-              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-slate-900 text-white text-[10px]">
+              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary text-primary-foreground text-[10px] font-bold tabular-nums">
                 2
               </span>
               Composições do Orçamento ({items.length})
             </CardTitle>
-            <div className="flex flex-wrap gap-2">
+            <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap w-full sm:w-auto">
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
                 disabled={isSubmitting}
                 onClick={() => handleAddCustomItem("labor")}
-                className="h-8 text-xs gap-1"
+                className="min-h-11 md:min-h-0 md:h-8 w-full sm:w-auto text-xs gap-1"
               >
                 <Plus className="h-3.5 w-3.5" />
                 Item Manual
@@ -741,9 +783,9 @@ export function BudgetFormPage() {
                 size="sm"
                 disabled={isSubmitting}
                 onClick={() => setIsPickerOpen(true)}
-                className="h-8 text-xs bg-slate-900 text-white hover:bg-slate-800 gap-1.5"
+                className="min-h-11 md:min-h-0 md:h-8 w-full sm:w-auto text-xs gap-1.5"
               >
-                <Wrench className="h-3.5 w-3.5 text-amber-400" />
+                <Wrench className="h-3.5 w-3.5" />
                 Selecionar do Catálogo
               </Button>
             </div>
@@ -760,7 +802,7 @@ export function BudgetFormPage() {
                   type="button"
                   size="sm"
                   onClick={() => setIsPickerOpen(true)}
-                  className="bg-slate-900 text-white hover:bg-slate-800 text-xs"
+                  className="text-xs"
                 >
                   Abrir Catálogo de Serviços
                 </Button>
@@ -897,6 +939,7 @@ export function BudgetFormPage() {
                           </label>
                           <Input
                             type="number"
+                            inputMode="decimal"
                             step="0.01"
                             min="0.01"
                             value={item.quantity === 0 ? "" : item.quantity}
@@ -906,7 +949,7 @@ export function BudgetFormPage() {
                                 quantity: parseFloat(e.target.value) || 0,
                               })
                             }
-                            className="h-9 text-xs font-mono bg-white"
+                            className="md:h-9 md:text-xs font-mono bg-white"
                           />
                         </div>
 
@@ -916,6 +959,7 @@ export function BudgetFormPage() {
                           </label>
                           <Input
                             type="number"
+                            inputMode="decimal"
                             step="0.01"
                             min="0"
                             value={
@@ -927,7 +971,7 @@ export function BudgetFormPage() {
                                 unitSalePrice: parseFloat(e.target.value) || 0,
                               })
                             }
-                            className="h-9 text-xs font-mono bg-white"
+                            className="md:h-9 md:text-xs font-mono bg-white"
                           />
                         </div>
 
@@ -938,6 +982,7 @@ export function BudgetFormPage() {
                             </label>
                             <Input
                               type="number"
+                              inputMode="decimal"
                               step="0.01"
                               min="0"
                               value={
@@ -952,7 +997,7 @@ export function BudgetFormPage() {
                                     parseFloat(e.target.value) || 0,
                                 })
                               }
-                              className="h-9 text-xs font-mono bg-white"
+                              className="md:h-9 md:text-xs font-mono bg-white"
                             />
                           </div>
                         )}
@@ -999,29 +1044,30 @@ export function BudgetFormPage() {
         </Card>
 
         {/* Bloco 3: BDI, Descontos, Acréscimos & Termos */}
-        <Card className="border-slate-200/90 shadow-2xs bg-white">
+        <Card id="budget-sec-3" className="scroll-mt-16 border-slate-200/90 shadow-2xs bg-white">
           <CardHeader className="p-5 pb-3 border-b border-slate-100">
             <CardTitle className="text-sm font-bold text-slate-900 flex items-center gap-2">
-              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-slate-900 text-white text-[10px]">
+              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary text-primary-foreground text-[10px] font-bold tabular-nums">
                 3
               </span>
               Ajustes Financeiros (BDI/Descontos) &amp; Termos Gerais
             </CardTitle>
           </CardHeader>
-          <CardContent className="p-5 space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <CardContent className="p-4 sm:p-5 space-y-4">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div className="space-y-1">
                 <label className="text-xs font-semibold text-slate-700">
                   Desconto Global (R$)
                 </label>
                 <Input
                   type="number"
+                  inputMode="decimal"
                   step="0.01"
                   min="0"
                   value={discountAmount}
                   disabled={isSubmitting}
                   onChange={(e) => setDiscountAmount(e.target.value)}
-                  className="h-9 text-xs font-mono"
+                  className="md:h-9 md:text-xs font-mono"
                 />
               </div>
 
@@ -1031,12 +1077,13 @@ export function BudgetFormPage() {
                 </label>
                 <Input
                   type="number"
+                  inputMode="decimal"
                   step="0.1"
                   min="0"
                   value={bdiPercentage}
                   disabled={isSubmitting}
                   onChange={(e) => setBdiPercentage(e.target.value)}
-                  className="h-9 text-xs font-mono"
+                  className="md:h-9 md:text-xs font-mono"
                 />
               </div>
 
@@ -1046,12 +1093,13 @@ export function BudgetFormPage() {
                 </label>
                 <Input
                   type="number"
+                  inputMode="decimal"
                   step="0.01"
                   min="0"
                   value={surchargeAmount}
                   disabled={isSubmitting}
                   onChange={(e) => setSurchargeAmount(e.target.value)}
-                  className="h-9 text-xs font-mono"
+                  className="md:h-9 md:text-xs font-mono"
                 />
               </div>
             </div>

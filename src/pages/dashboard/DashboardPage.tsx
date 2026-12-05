@@ -1,8 +1,8 @@
-import { CheckSquare, ShieldCheck, Square } from "lucide-react"
+import { CheckSquare, Square } from "lucide-react"
 import { GroupedMeasurementsList } from "@/components/shared/GroupedMeasurementsList"
 import { PageContainer } from "@/components/shared/PageContainer"
 import { PageHeader } from "@/components/shared/PageHeader"
-import { Badge } from "@/components/ui/badge"
+import { StatusBadge } from "@/components/shared/StatusBadge"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
@@ -76,15 +76,16 @@ export function DashboardPage() {
         title="Dashboard do Gestor"
         description="Auditoria de medições, conferência de metragens e liquidação financeira de serviços enviados pelas equipes de campo."
         badge={
-          <Badge className="bg-amber-500 text-slate-950 font-bold hover:bg-amber-400 gap-1 text-[10px]">
-            <ShieldCheck className="h-3 w-3" />
-            Central de Comando
-          </Badge>
+          <StatusBadge
+            status="manager"
+            label="Central de Comando"
+            size="sm"
+          />
         }
       />
 
       {isLoading ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 md:gap-4">
           {Array.from({ length: 4 }).map((_, i) => (
             <Skeleton key={i} className="h-24 rounded-xl" />
           ))}

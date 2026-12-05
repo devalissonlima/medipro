@@ -217,7 +217,7 @@ export const CatalogServicePickerModal: React.FC<CatalogServicePickerModalProps>
                     <span className="truncate">{tab.label}</span>
                   </div>
                   <span
-                    className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold ${
+                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
                       isSelected
                         ? tab.activeBadgeClass
                         : "bg-white text-slate-600 border border-slate-200"
@@ -255,7 +255,7 @@ export const CatalogServicePickerModal: React.FC<CatalogServicePickerModalProps>
             </div>
 
             {categories.length > 2 && (
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 sm:max-w-[55%] scrollbar-none">
+              <div className="flex items-center gap-1.5 overflow-x-auto flex-nowrap pb-0.5 sm:max-w-[55%] scrollbar-none">
                 {categories.map((cat) => {
                   const isCatSelected = selectedCategory === cat
                   return (
@@ -265,10 +265,10 @@ export const CatalogServicePickerModal: React.FC<CatalogServicePickerModalProps>
                       variant="unstyled"
                       size="auto"
                       onClick={() => setSelectedCategory(cat)}
-                      className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                      className={`shrink-0 min-h-11 md:min-h-0 rounded-full px-3.5 py-2 md:px-2.5 md:py-1 text-xs md:text-[11px] font-semibold transition-colors ${
                         isCatSelected
-                          ? "bg-slate-900 text-white"
-                          : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                          ? "bg-primary text-primary-foreground shadow-2xs"
+                          : "bg-muted text-muted-foreground hover:bg-muted/80"
                       }`}
                     >
                       {cat}
@@ -427,8 +427,8 @@ export const CatalogServicePickerModal: React.FC<CatalogServicePickerModalProps>
         </div>
 
         {/* Rodapé Fixo */}
-        <div className="px-5 py-3 sm:px-6 border-t border-slate-200 bg-white flex flex-wrap items-center justify-between gap-2 shrink-0">
-          <span className="text-xs text-slate-500 font-medium">
+        <div className="px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] md:px-6 md:pb-3 border-t border-slate-200 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-2 shrink-0">
+          <span className="text-xs text-slate-500 font-medium hidden sm:inline">
             Exibindo <strong className="text-slate-800">{filteredItems.length}</strong> de{" "}
             <strong className="text-slate-800">{itemsInActiveTab.length}</strong> itens em{" "}
             <strong className="text-slate-800">
@@ -436,14 +436,14 @@ export const CatalogServicePickerModal: React.FC<CatalogServicePickerModalProps>
             </strong>
           </span>
 
-          <div className="flex items-center gap-2 ml-auto">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:ml-auto w-full sm:w-auto">
             {footerAction && (
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
                 onClick={footerAction.onClick}
-                className="h-9 text-xs border-dashed border-amber-400 text-amber-900 bg-amber-50/50 hover:bg-amber-100 font-semibold"
+                className="min-h-11 md:min-h-0 md:h-9 w-full sm:w-auto text-xs border-dashed border-amber-400 text-amber-900 bg-amber-50/50 hover:bg-amber-100 font-semibold"
               >
                 {footerAction.label}
               </Button>
@@ -453,7 +453,7 @@ export const CatalogServicePickerModal: React.FC<CatalogServicePickerModalProps>
               variant="outline"
               size="sm"
               onClick={() => onOpenChange(false)}
-              className="h-9 text-xs"
+              className="min-h-11 md:min-h-0 md:h-9 w-full sm:w-auto text-xs"
             >
               Fechar
             </Button>

@@ -7,11 +7,13 @@ import {
   Sparkles,
   UserCheck,
 } from "lucide-react"
+import { KpiCard } from "@/components/shared/KpiCard"
+import { MobileFab } from "@/components/shared/MobileFab"
 import { PageContainer } from "@/components/shared/PageContainer"
 import { PageHeader } from "@/components/shared/PageHeader"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
+import { cn } from "@/lib/utils"
 import { formatCurrency } from "@/utils/calculations"
 import { ServiceCard } from "./components/ServiceCard"
 import { ServiceFilters } from "./components/ServiceFilters"
@@ -95,9 +97,9 @@ export function ServicesPage({ embedded = false }: ServicesPageProps) {
                     variant="outline"
                     disabled={isImportingAll}
                     onClick={importAllCompanyItems}
-                    className="gap-2 border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100 text-xs font-semibold h-10 px-4"
+                    className="gap-2 border-primary/40 bg-primary/10 text-primary hover:bg-primary/15 text-xs font-semibold h-10 px-4"
                   >
-                    <Download className="h-4 w-4 text-amber-600" />
+                    <Download className="h-4 w-4" strokeWidth={1.75} />
                     <span>
                       {isImportingAll
                         ? "Importando..."
@@ -109,10 +111,10 @@ export function ServicesPage({ embedded = false }: ServicesPageProps) {
                   <Button
                     type="button"
                     onClick={openCreateModal}
-                    className="gap-2 bg-slate-900 text-white hover:bg-slate-800 shadow-sm text-xs font-semibold h-10 px-4"
+                    className="hidden md:inline-flex gap-2 text-xs h-10 px-4"
                   >
-                    <Plus className="h-4 w-4 text-amber-400" />
-                    Novo Item no Catálogo
+                    <Plus className="h-4 w-4" strokeWidth={1.75} />
+                    <span>Novo Item no Catálogo</span>
                   </Button>
                 )}
               </div>
@@ -129,9 +131,9 @@ export function ServicesPage({ embedded = false }: ServicesPageProps) {
               variant="outline"
               disabled={isImportingAll}
               onClick={importAllCompanyItems}
-              className="gap-2 border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100 text-xs font-semibold h-9 px-3.5"
+              className="gap-2 border-primary/40 bg-primary/10 text-primary hover:bg-primary/15 text-xs font-semibold h-9 px-3.5"
             >
-              <Download className="h-4 w-4 text-amber-600" />
+              <Download className="h-4 w-4" strokeWidth={1.75} />
               <span>
                 {isImportingAll
                   ? "Importando..."
@@ -143,36 +145,38 @@ export function ServicesPage({ embedded = false }: ServicesPageProps) {
             <Button
               type="button"
               onClick={openCreateModal}
-              className="gap-2 bg-slate-900 text-white hover:bg-slate-800 shadow-sm text-xs font-semibold h-9 px-4"
+              className="gap-2 text-xs h-9 px-4"
             >
-              <Plus className="h-4 w-4 text-amber-400" />
-              Novo Item no Catálogo
+              <Plus className="h-4 w-4" strokeWidth={1.75} />
+              <span>Novo Item no Catálogo</span>
             </Button>
           )}
         </div>
       )}
 
       {hasCatalogTabs && (
-        <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3">
+        <div className="flex flex-wrap items-center gap-2 border-b border-border pb-3">
           <Button
             type="button"
             variant="unstyled"
             size="auto"
             onClick={() => setActiveCatalogTab("mine")}
-            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all border ${
+            className={cn(
+              "inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all border",
               activeCatalogTab === "mine"
-                ? "bg-slate-900 text-white border-slate-900 shadow-xs"
-                : "bg-white text-slate-600 border-slate-200 hover:bg-slate-100 hover:text-slate-900"
-            }`}
+                ? "bg-primary text-primary-foreground border-primary shadow-2xs"
+                : "bg-card text-muted-foreground border-border hover:bg-muted hover:text-foreground"
+            )}
           >
-            <UserCheck className="h-4 w-4" />
+            <UserCheck className="h-4 w-4" strokeWidth={1.75} />
             <span>Meu Catálogo</span>
             <span
-              className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+              className={cn(
+                "rounded-full px-2 py-0.5 text-[10px] font-bold tabular-nums",
                 activeCatalogTab === "mine"
-                  ? "bg-amber-500 text-slate-950"
-                  : "bg-slate-100 text-slate-600"
-              }`}
+                  ? "bg-black/15 text-primary-foreground dark:bg-black/25"
+                  : "bg-muted text-foreground"
+              )}
             >
               {myServicesCount}
             </span>
@@ -183,25 +187,27 @@ export function ServicesPage({ embedded = false }: ServicesPageProps) {
             variant="unstyled"
             size="auto"
             onClick={() => setActiveCatalogTab("company")}
-            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all border ${
+            className={cn(
+              "inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all border",
               activeCatalogTab === "company"
-                ? "bg-slate-900 text-white border-slate-900 shadow-xs"
-                : "bg-white text-slate-600 border-slate-200 hover:bg-slate-100 hover:text-slate-900"
-            }`}
+                ? "bg-primary text-primary-foreground border-primary shadow-2xs"
+                : "bg-card text-muted-foreground border-border hover:bg-muted hover:text-foreground"
+            )}
           >
-            <Building2 className="h-4 w-4" />
+            <Building2 className="h-4 w-4" strokeWidth={1.75} />
             <span>Catálogo da Empresa</span>
             <span
-              className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+              className={cn(
+                "rounded-full px-2 py-0.5 text-[10px] font-bold tabular-nums",
                 activeCatalogTab === "company"
-                  ? "bg-amber-500 text-slate-950"
-                  : "bg-slate-100 text-slate-600"
-              }`}
+                  ? "bg-black/15 text-primary-foreground dark:bg-black/25"
+                  : "bg-muted text-foreground"
+              )}
             >
               {companyServicesCount}
             </span>
             {unimportedCompanyCount > 0 && (
-              <span className="rounded-full bg-sky-100 border border-sky-200 px-2 py-0.5 text-[10px] font-bold text-sky-700">
+              <span className="rounded-full bg-sky-500/15 border border-sky-500/30 px-2 py-0.5 text-[10px] font-bold text-sky-700 dark:text-sky-300 tabular-nums">
                 +{unimportedCompanyCount}{" "}
                 {unimportedCompanyCount === 1 ? "novo" : "novos"}
               </span>
@@ -213,16 +219,20 @@ export function ServicesPage({ embedded = false }: ServicesPageProps) {
       {hasCatalogTabs &&
         activeCatalogTab === "mine" &&
         unimportedCompanyCount > 0 && (
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-sky-200 bg-sky-50/80 px-4 py-3 text-xs text-sky-950">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-sky-500/30 bg-sky-500/10 px-4 py-3 text-xs text-foreground">
             <div className="flex items-start sm:items-center gap-2.5">
-              <Sparkles className="h-4 w-4 text-sky-600 shrink-0 mt-0.5 sm:mt-0" />
+              <Sparkles
+                className="h-4 w-4 text-sky-600 dark:text-sky-400 shrink-0 mt-0.5 sm:mt-0"
+                strokeWidth={1.75}
+              />
               <div>
                 <p className="font-bold">
                   Novos serviços disponíveis da empresa ({unimportedCompanyCount})
                 </p>
-                <p className="text-[11px] text-sky-800/90 mt-0.5">
-                  Existem itens no catálogo da empresa ainda não importados para o seu
-                  catálogo pessoal. Importe para definir seus valores padrão.
+                <p className="text-[11px] text-muted-foreground mt-0.5">
+                  Existem itens no catálogo da empresa ainda não importados para
+                  o seu catálogo pessoal. Importe para definir seus valores
+                  padrão.
                 </p>
               </div>
             </div>
@@ -232,7 +242,7 @@ export function ServicesPage({ embedded = false }: ServicesPageProps) {
                 variant="outline"
                 size="sm"
                 onClick={() => setActiveCatalogTab("company")}
-                className="h-8 text-xs font-semibold border-sky-300 bg-white text-sky-900 hover:bg-sky-100"
+                className="h-8 text-xs font-semibold"
               >
                 Ver Catálogo da Empresa
               </Button>
@@ -241,9 +251,9 @@ export function ServicesPage({ embedded = false }: ServicesPageProps) {
                 size="sm"
                 disabled={isImportingAll}
                 onClick={importAllCompanyItems}
-                className="h-8 text-xs font-semibold bg-sky-700 hover:bg-sky-800 text-white"
+                className="h-8 text-xs font-semibold bg-sky-600 hover:bg-sky-700 text-white"
               >
-                <Download className="h-3.5 w-3.5 mr-1.5" />
+                <Download className="h-3.5 w-3.5 mr-1.5" strokeWidth={1.75} />
                 {isImportingAll ? "Importando..." : "Importar Todos"}
               </Button>
             </div>
@@ -251,38 +261,28 @@ export function ServicesPage({ embedded = false }: ServicesPageProps) {
         )}
 
       <div className="space-y-6">
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <Card className="border-slate-200/80 shadow-2xs bg-white">
-            <CardContent className="p-4 flex items-center justify-between">
-              <div>
-                <p className="text-xs text-slate-500 font-medium">
-                  Itens no Catálogo
-                </p>
-                <h3 className="text-2xl font-bold text-slate-900 mt-0.5">
-                  {isLoading ? "—" : totalCount}
-                </h3>
-              </div>
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-50 text-amber-700 border border-amber-200">
-                <Layers className="h-5 w-5" />
-              </div>
-            </CardContent>
-          </Card>
+        <div className="grid grid-cols-2 gap-2.5 md:gap-4">
+          <KpiCard
+            loading={isLoading}
+            label="Itens no Catálogo"
+            value={totalCount}
+            subtitle="Serviços, materiais e equipes"
+            icon={Layers}
+            tone="primary"
+          />
 
-          <Card className="border-slate-200/80 shadow-2xs bg-white">
-            <CardContent className="p-4 flex items-center justify-between">
-              <div>
-                <p className="text-xs text-slate-500 font-medium">
-                  Preço Médio Unitário
-                </p>
-                <h3 className="text-2xl font-bold text-slate-900 mt-0.5 font-mono">
-                  {isLoading ? "—" : formatCurrency(averagePrice ?? 0)}
-                </h3>
-              </div>
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200">
-                <DollarSign className="h-5 w-5" />
-              </div>
-            </CardContent>
-          </Card>
+          <KpiCard
+            loading={isLoading}
+            label="Preço Médio Unitário"
+            value={
+              <span className="font-mono">
+                {formatCurrency(averagePrice ?? 0)}
+              </span>
+            }
+            subtitle="Média entre itens com preço configurado"
+            icon={DollarSign}
+            tone="success"
+          />
         </div>
 
         <ServiceFilters
@@ -370,17 +370,11 @@ export function ServicesPage({ embedded = false }: ServicesPageProps) {
       )}
 
       {!embedded && canCreateNewItem && (
-        <div className="fixed bottom-6 right-6 sm:hidden z-30">
-          <Button
-            type="button"
-            onClick={openCreateModal}
-            size="icon"
-            className="h-14 w-14 rounded-full bg-slate-900 text-white shadow-xl hover:bg-slate-800"
-            aria-label="Adicionar novo item ao catálogo"
-          >
-            <Plus className="h-6 w-6" />
-          </Button>
-        </div>
+        <MobileFab
+          label="Novo Item"
+          icon={Plus}
+          onClick={openCreateModal}
+        />
       )}
     </div>
   )

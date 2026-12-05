@@ -1,17 +1,17 @@
 import React from "react"
 import { useNavigate } from "react-router-dom"
 import {
-  Building2,
-  MapPin,
-  File,
   ArrowRight,
-  FolderInput,
+  Building2,
   Calendar,
+  File,
+  FolderInput,
   Layers,
+  MapPin,
 } from "lucide-react"
-import { Card, CardContent } from "@/components/ui/card"
-import { Badge } from "@/components/ui/badge"
+import { StatusBadge } from "@/components/shared/StatusBadge"
 import { Button } from "@/components/ui/button"
+import { Card, CardContent } from "@/components/ui/card"
 import { PROJECT_STATUS_CONFIG } from "@/types/project"
 import { formatCurrency } from "@/utils/calculations"
 import type { ProjectView } from "@/utils/projectMappers"
@@ -42,31 +42,30 @@ export const ProjectCard: React.FC<ProjectCardProps> = ({
   return (
     <Card
       onClick={handleOpenProject}
-      className="group relative border-slate-200/90 bg-white shadow-2xs hover:shadow-md hover:border-amber-300 transition-all cursor-pointer overflow-hidden flex flex-col justify-between"
+      className="group relative border-border bg-card shadow-card hover:shadow-elevated hover:border-primary/45 transition-all cursor-pointer overflow-hidden flex flex-col justify-between"
     >
       <div
         className={`h-1.5 w-full ${
           project.status === "active"
-            ? "bg-amber-500"
+            ? "bg-primary"
             : project.status === "completed"
               ? "bg-emerald-500"
               : project.status === "paused"
-                ? "bg-orange-400"
+                ? "bg-amber-500"
                 : project.status === "cancelled"
-                  ? "bg-rose-400"
-                  : "bg-blue-500"
+                  ? "bg-rose-500"
+                  : "bg-sky-500"
         }`}
       />
 
       <CardContent className="p-5 flex-1 flex flex-col justify-between space-y-4">
         <div className="space-y-3">
           <div className="flex items-center justify-between gap-2">
-            <Badge
-              variant="outline"
-              className={`text-[10px] font-bold px-2 py-0.5 border ${statusConfig.badgeClass}`}
-            >
-              {statusConfig.label}
-            </Badge>
+            <StatusBadge
+              status={project.status}
+              label={statusConfig.label}
+              size="sm"
+            />
 
             {canManageFolders && onRequestMoveFolder && (
               <Button
@@ -79,32 +78,34 @@ export const ProjectCard: React.FC<ProjectCardProps> = ({
                 }}
                 title="Mover projeto de pasta"
                 aria-label="Mover projeto de pasta"
-                className="h-7 w-7 text-slate-400 hover:text-amber-700 hover:bg-amber-50"
+                className="h-7 w-7 text-muted-foreground hover:text-primary hover:bg-primary/10"
               >
-                <FolderInput className="h-3.5 w-3.5" />
+                <FolderInput className="h-3.5 w-3.5" strokeWidth={1.75} />
               </Button>
             )}
           </div>
 
           <div>
-            <h3 className="text-base font-bold text-slate-900 group-hover:text-amber-700 transition-colors leading-snug line-clamp-2">
+            <h3 className="font-display text-base font-bold text-foreground group-hover:text-primary transition-colors leading-snug line-clamp-2">
               {project.title}
             </h3>
 
             <div className="mt-2 space-y-1">
-              <div className="flex items-center gap-1.5 text-xs text-slate-600 font-medium">
-                <Building2 className="h-3.5 w-3.5 text-slate-400 shrink-0" />
-                <span className="truncate">{project.clientName}</span>
+              <div className="flex items-center gap-1.5 text-xs text-muted-foreground font-medium">
+                <Building2 className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+                <span className="truncate text-foreground/85">
+                  {project.clientName}
+                </span>
               </div>
               {project.address && (
-                <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
-                  <MapPin className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                  <MapPin className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
                   <span className="truncate">{project.address}</span>
                 </div>
               )}
               {project.expectedEndDate && (
-                <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
-                  <Calendar className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground tabular-nums">
+                  <Calendar className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
                   <span>
                     Previsão:{" "}
                     {new Date(
@@ -117,39 +118,41 @@ export const ProjectCard: React.FC<ProjectCardProps> = ({
           </div>
         </div>
 
-        <div className="space-y-3 pt-3 border-t border-slate-100">
+        <div className="space-y-3 pt-3 border-t border-border/70">
           {project.hasCommercialData &&
           project.approvedBudgetTotal !== undefined &&
           project.approvedBudgetTotal !== null ? (
-            <div className="flex items-center justify-between text-xs bg-slate-50/70 rounded-lg px-3 py-2 border border-slate-100">
-              <span className="text-slate-500 font-medium">Valor Previsto:</span>
-              <span className="font-mono font-bold text-slate-900">
+            <div className="flex items-center justify-between text-xs bg-muted/50 rounded-lg px-3 py-2 border border-border">
+              <span className="text-muted-foreground font-medium">
+                Valor Previsto:
+              </span>
+              <span className="font-mono font-bold text-foreground tabular-nums">
                 {formatCurrency(project.approvedBudgetTotal)}
               </span>
             </div>
           ) : (
-            <div className="flex items-center justify-between text-xs bg-slate-50/70 rounded-lg px-3 py-2 border border-slate-100">
-              <span className="text-slate-500 font-medium flex items-center gap-1.5">
-                <Layers className="h-3.5 w-3.5 text-slate-400" />
+            <div className="flex items-center justify-between text-xs bg-muted/50 rounded-lg px-3 py-2 border border-border">
+              <span className="text-muted-foreground font-medium flex items-center gap-1.5">
+                <Layers className="h-3.5 w-3.5" strokeWidth={1.75} />
                 Escopo Previsto:
               </span>
-              <span className="font-mono font-bold text-slate-800">
+              <span className="font-mono font-bold text-foreground tabular-nums">
                 {project.scopeItemsCount}{" "}
                 {project.scopeItemsCount === 1 ? "item" : "itens"}
               </span>
             </div>
           )}
 
-          <div className="flex items-center justify-between text-xs text-slate-500">
-            <span className="flex items-center gap-1 font-medium text-slate-600">
-              <File className="h-3.5 w-3.5 text-slate-400" />
+          <div className="flex items-center justify-between text-xs text-muted-foreground">
+            <span className="flex items-center gap-1.5 font-medium text-foreground/80 tabular-nums">
+              <File className="h-3.5 w-3.5 text-muted-foreground" strokeWidth={1.75} />
               {projectMeasurementsCount}{" "}
               {projectMeasurementsCount === 1 ? "medição" : "medições"}
             </span>
 
-            <span className="inline-flex items-center gap-1 text-xs font-bold text-amber-700 group-hover:translate-x-0.5 transition-transform">
+            <span className="inline-flex items-center gap-1 text-xs font-bold text-primary group-hover:translate-x-0.5 transition-transform">
               <span>Abrir</span>
-              <ArrowRight className="h-3.5 w-3.5" />
+              <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
             </span>
           </div>
         </div>

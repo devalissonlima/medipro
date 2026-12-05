@@ -173,18 +173,21 @@ export function MeasurementDetailModal({
                 </div>
               )}
 
-              <div className="flex items-center justify-between rounded-xl bg-slate-900 text-white p-4">
+              <div
+                data-sidebar="true"
+                className="flex items-center justify-between rounded-xl border border-sidebar-border bg-sidebar text-sidebar-foreground p-4"
+              >
                 <div>
-                  <p className="text-[11px] text-slate-400 uppercase tracking-wider font-semibold">
+                  <p className="text-[11px] text-sidebar-foreground/70 uppercase tracking-wider font-semibold">
                     Valor Total Consolidado
                   </p>
-                  <p className="text-xs text-slate-400">
+                  <p className="text-xs text-sidebar-foreground/70">
                     Serviços ({formatCurrency(measurement.servicesTotal)}) +
                     Despesas ({formatCurrency(measurement.costsTotal)})
                   </p>
                 </div>
                 <div className="text-right">
-                  <span className="text-2xl font-bold font-mono text-emerald-400">
+                  <span className="text-2xl font-bold font-mono tabular-nums text-emerald-400">
                     {formatCurrency(measurement.grandTotal)}
                   </span>
                 </div>
@@ -228,7 +231,7 @@ export function MeasurementDetailModal({
 
               <Button
                 type="button"
-                className="bg-slate-900 text-white hover:bg-slate-800 text-xs"
+                className="text-xs"
                 onClick={onClose}
               >
                 Fechar

@@ -110,7 +110,7 @@ export function ClientSelector({
           <Building2 className="h-4 w-4 text-slate-500" />
           Destinatário da Medição <span className="text-rose-500">*</span>
         </label>
-        <div className="flex items-center gap-1 bg-slate-100 p-0.5 rounded-lg text-[11px] font-medium">
+        <div className="flex items-center gap-1 bg-muted p-0.5 rounded-lg text-[11px] font-medium">
           <Button
             type="button"
             variant="unstyled"
@@ -118,8 +118,8 @@ export function ClientSelector({
             onClick={() => onToggleTeamContext(false)}
             className={`px-2.5 py-1 rounded-md transition-colors ${
               !isTeamContext
-                ? "bg-white text-slate-900 shadow-2xs font-semibold"
-                : "text-slate-500 hover:text-slate-800"
+                ? "bg-card text-foreground shadow-sm font-semibold"
+                : "text-muted-foreground hover:text-foreground"
             }`}
           >
             Cliente / Obra Direta
@@ -131,8 +131,8 @@ export function ClientSelector({
             onClick={() => onToggleTeamContext(true)}
             className={`px-2.5 py-1 rounded-md transition-colors ${
               isTeamContext
-                ? "bg-slate-900 text-white shadow-2xs font-semibold"
-                : "text-slate-500 hover:text-slate-800"
+                ? "bg-primary text-primary-foreground shadow-sm font-semibold"
+                : "text-muted-foreground hover:text-foreground"
             }`}
           >
             Liderança da Equipe
@@ -266,7 +266,7 @@ export function ClientSelector({
                         disabled={
                           createClientMutation.isPending || !searchTerm.trim()
                         }
-                        className="h-7 text-xs px-3 bg-slate-900 text-white hover:bg-slate-800"
+                        className="h-7 text-xs px-3"
                         onClick={handleCreateQuick}
                       >
                         {createClientMutation.isPending

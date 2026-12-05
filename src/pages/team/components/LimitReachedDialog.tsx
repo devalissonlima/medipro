@@ -70,7 +70,7 @@ export function LimitReachedDialog({
           <Button
             type="button"
             onClick={handleGoToPlan}
-            className="bg-slate-900 text-white hover:bg-slate-800 text-xs font-semibold gap-1.5 shadow-xs"
+            className="text-xs font-semibold gap-1.5"
           >
             <span>Ver Meu Plano</span>
             <ArrowUpRight className="h-4 w-4" />

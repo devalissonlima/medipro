@@ -19,23 +19,29 @@ export function PageHeader({
   return (
     <div
       className={cn(
-        "flex flex-col gap-3 pb-5 border-b border-slate-200 sm:flex-row sm:items-center sm:justify-between",
+        "flex flex-col gap-2.5 pb-4 md:gap-3 md:pb-5 border-b border-border sm:flex-row sm:items-center sm:justify-between",
         className
       )}
       {...props}
     >
-      <div className="space-y-1">
-        <div className="flex items-center gap-2.5">
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
+      <div className="space-y-1 min-w-0">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h1 className="font-display text-xl leading-tight font-bold tracking-tight text-foreground md:text-[28px]">
             {title}
           </h1>
           {badge}
         </div>
         {description && (
-          <p className="text-sm text-slate-500 max-w-2xl">{description}</p>
+          <p className="text-xs md:text-sm text-muted-foreground max-w-2xl leading-relaxed">
+            {description}
+          </p>
         )}
       </div>
-      {actions && <div className="flex items-center gap-2 pt-2 sm:pt-0">{actions}</div>}
+      {actions && (
+        <div className="flex flex-wrap items-center gap-2 pt-1 md:pt-0 shrink-0 w-full sm:w-auto [&>button]:min-h-11 md:[&>button]:min-h-0">
+          {actions}
+        </div>
+      )}
     </div>
   )
 }

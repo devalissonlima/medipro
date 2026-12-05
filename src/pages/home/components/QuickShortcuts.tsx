@@ -1,18 +1,18 @@
 import React from "react"
 import { useNavigate } from "react-router-dom"
 import {
-  PlusCircle,
+  ArrowRight,
+  CreditCard,
+  FolderKanban,
   Layers,
   LayoutDashboard,
-  FolderKanban,
-  UserCheck,
+  PlusCircle,
   Ruler,
-  CreditCard,
   User as UserIcon,
-  ArrowRight,
+  UserCheck,
   type LucideIcon,
 } from "lucide-react"
-import { Badge } from "@/components/ui/badge"
+import { StatusBadge } from "@/components/shared/StatusBadge"
 import { Button } from "@/components/ui/button"
 import { useAuthStore } from "@/stores/authStore"
 
@@ -111,7 +111,7 @@ export const QuickShortcuts: React.FC<QuickShortcutsProps> = ({
           {
             id: "perfil",
             title: "Minha Conta",
-            description: "Visualize seus dados de acesso e encerre a sessão",
+            description: "Visualize seus dados de acesso e aparência da conta",
             icon: UserIcon,
             route: "/perfil",
             isPrimary: false,
@@ -154,15 +154,6 @@ export const QuickShortcuts: React.FC<QuickShortcutsProps> = ({
             description: "Consulte os valores unitários vigentes por serviço",
             icon: Layers,
             route: "/servicos",
-            isPrimary: false,
-            badge: null,
-          },
-          {
-            id: "perfil",
-            title: "Minha Conta",
-            description: "Gerencie suas informações e sessão na plataforma",
-            icon: UserIcon,
-            route: "/perfil",
             isPrimary: false,
             badge: null,
           },
@@ -216,7 +207,7 @@ export const QuickShortcuts: React.FC<QuickShortcutsProps> = ({
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between">
-        <h2 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
+        <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
           Ações Rápidas
         </h2>
         <span className="text-xs text-muted-foreground">
@@ -224,7 +215,7 @@ export const QuickShortcuts: React.FC<QuickShortcutsProps> = ({
         </span>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2.5 md:gap-4 lg:grid-cols-4">
         {shortcuts.map((shortcut) => {
           const Icon = shortcut.icon
           return (
@@ -234,46 +225,48 @@ export const QuickShortcuts: React.FC<QuickShortcutsProps> = ({
               variant="unstyled"
               size="auto"
               onClick={() => navigate(shortcut.route)}
-              className={`group relative flex flex-col justify-between overflow-hidden rounded-xl border p-4 text-left transition-all hover:scale-[1.01] hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+              className={`group relative flex flex-col justify-between overflow-hidden rounded-xl border p-3.5 md:p-5 text-left transition-all duration-150 hover:-translate-y-0.5 hover:shadow-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                 shortcut.isPrimary
-                  ? "border-primary/40 bg-gradient-to-br from-primary/10 via-primary/5 to-background hover:border-primary"
-                  : "border-border/70 bg-card hover:border-border hover:bg-accent/40"
+                  ? "border-primary/40 bg-gradient-to-br from-primary/10 via-primary/5 to-card shadow-card hover:border-primary"
+                  : "border-border bg-card shadow-card hover:border-primary/40"
               }`}
             >
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
+              <div className="space-y-3 w-full">
+                <div className="flex items-center justify-between gap-2">
                   <div
-                    className={`flex h-10 w-10 items-center justify-center rounded-lg ${
+                    className={`flex h-10 w-10 items-center justify-center rounded-lg border transition-colors ${
                       shortcut.isPrimary
-                        ? "bg-primary text-primary-foreground shadow-xs"
-                        : "bg-primary/10 text-primary"
+                        ? "bg-primary text-primary-foreground border-primary/20 shadow-2xs"
+                        : "bg-primary/10 text-primary border-primary/20"
                     }`}
                   >
-                    <Icon className="h-5 w-5" />
+                    <Icon className="h-[18px] w-[18px]" strokeWidth={1.75} />
                   </div>
                   {shortcut.badge && (
-                    <Badge
-                      variant="outline"
-                      className="border-amber-500/30 bg-amber-500/10 text-[10px] font-semibold text-amber-700 dark:text-amber-400"
-                    >
-                      {shortcut.badge}
-                    </Badge>
+                    <StatusBadge
+                      status="pending"
+                      label={shortcut.badge}
+                      size="sm"
+                    />
                   )}
                 </div>
 
                 <div>
-                  <h3 className="font-semibold text-foreground group-hover:text-primary transition-colors">
+                  <h3 className="font-display text-sm font-bold text-foreground group-hover:text-primary transition-colors">
                     {shortcut.title}
                   </h3>
-                  <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">
+                  <p className="mt-1 line-clamp-2 text-xs text-muted-foreground leading-relaxed">
                     {shortcut.description}
                   </p>
                 </div>
               </div>
 
-              <div className="mt-4 flex items-center gap-1 text-xs font-medium text-primary">
+              <div className="mt-4 pt-3 border-t border-border/50 w-full flex items-center justify-between text-xs font-semibold text-primary">
                 <span>Acessar</span>
-                <ArrowRight className="h-3 w-3 transition-transform group-hover:translate-x-1" />
+                <ArrowRight
+                  className="h-3.5 w-3.5 transition-transform group-hover:translate-x-1"
+                  strokeWidth={1.75}
+                />
               </div>
             </Button>
           )

@@ -234,9 +234,9 @@ export function WorkspacesSettingsTab() {
               <Button
                 type="submit"
                 disabled={updateTenantMutation.isPending || !hasChanges}
-                className="gap-2 bg-slate-900 text-white hover:bg-slate-800 text-xs font-semibold h-9 px-4"
+                className="w-full sm:w-auto min-h-11 md:min-h-0 gap-2 text-xs md:h-9 px-4"
               >
-                <Save className="h-3.5 w-3.5 text-amber-400" />
+                <Save className="h-3.5 w-3.5" strokeWidth={1.75} />
                 <span>
                   {updateTenantMutation.isPending
                     ? "Salvando..."
@@ -277,8 +277,8 @@ export function WorkspacesSettingsTab() {
                   key={ws.tenantId}
                   className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border p-4 transition-all ${
                     isCurrent
-                      ? "border-amber-300 bg-amber-50/40"
-                      : "border-slate-200 bg-white hover:border-slate-300"
+                      ? "border-primary/40 bg-primary/5 shadow-2xs"
+                      : "border-border bg-card hover:border-primary/30"
                   }`}
                 >
                   <div className="flex items-start gap-3 min-w-0">

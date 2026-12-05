@@ -428,9 +428,9 @@ export const ProjectDashboardTab: React.FC<ProjectDashboardTabProps> = ({
                   type="button"
                   size="sm"
                   onClick={() => navigate(`/medicoes/nova?projectId=${project.id}`)}
-                  className="mt-2 h-8 gap-1.5 text-xs bg-slate-900 text-white hover:bg-slate-800"
+                  className="mt-2 h-8 gap-1.5 text-xs"
                 >
-                  <Plus className="h-3.5 w-3.5 text-amber-400" />
+                  <Plus className="h-3.5 w-3.5" />
                   Lançar Medição
                 </Button>
               </div>

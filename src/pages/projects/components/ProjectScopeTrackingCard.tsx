@@ -396,6 +396,7 @@ export const ProjectScopeTrackingCard: React.FC<
                 </label>
                 <Input
                   type="number"
+                  inputMode="decimal"
                   step="0.01"
                   min="0.01"
                   value={contractedQuantity}
@@ -411,6 +412,7 @@ export const ProjectScopeTrackingCard: React.FC<
                 </label>
                 <Input
                   type="number"
+                  inputMode="decimal"
                   step="0.01"
                   min="0"
                   value={unitSalePrice}
@@ -458,7 +460,7 @@ export const ProjectScopeTrackingCard: React.FC<
               <Button
                 type="submit"
                 disabled={isMutating}
-                className="bg-slate-900 text-white hover:bg-slate-800 text-xs"
+                className="text-xs"
               >
                 {isMutating ? "Salvando..." : "Adicionar ao Escopo"}
               </Button>

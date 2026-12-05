@@ -1,36 +1,48 @@
-import { LoginForm } from "./components/LoginForm"
 import { CheckCircle2, ShieldCheck, Zap } from "lucide-react"
+import { BrandLogo } from "@/components/shared/BrandLogo"
+import { useMediaQuery } from "@/hooks/useMediaQuery"
+import { LoginForm } from "./components/LoginForm"
+import { LoginShowcaseCanvas } from "./components/LoginShowcaseCanvas"
 
 export function LoginPage() {
+  const isDesktopOrTablet = useMediaQuery("(min-width: 768px)")
+
   return (
-    <div className="min-h-screen w-full flex flex-col justify-center items-center bg-slate-950 p-4 sm:p-6 lg:p-8 relative overflow-hidden">
-      {/* Background Subtle Grid & Glow Effects */}
-      <div className="absolute inset-0 bg-[linear-gradient(to_right,#1e293b_1px,transparent_1px),linear-gradient(to_bottom,#1e293b_1px,transparent_1px)] bg-[size:4rem_4rem] [mask-image:radial-gradient(ellipse_60%_50%_at_50%_50%,#000_70%,transparent_100%)] opacity-20 pointer-events-none" />
-      <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-96 h-96 bg-amber-500/10 rounded-full blur-3xl pointer-events-none" />
-
-      <div className="relative z-10 w-full max-w-lg space-y-6">
-        <LoginForm />
-
-        {/* Feature Pills */}
-        <div className="flex flex-wrap items-center justify-center gap-4 text-slate-400 text-xs">
-          <div className="flex items-center gap-1.5">
-            <CheckCircle2 className="h-3.5 w-3.5 text-amber-500" />
-            <span>Medições Precisas</span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <Zap className="h-3.5 w-3.5 text-amber-500" />
-            <span>Aprovação Ágil</span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <ShieldCheck className="h-3.5 w-3.5 text-amber-500" />
-            <span>Dados Seguros</span>
-          </div>
+    <div className="min-h-[100dvh] w-full flex bg-card text-foreground overflow-x-clip">
+      {/* Coluna Esquerda — Painel de Autenticação */}
+      <main className="w-full md:w-[440px] lg:w-[480px] shrink-0 flex flex-col justify-between bg-card md:border-r md:border-border/60 md:shadow-[12px_0_40px_-16px_rgba(15,23,42,0.14)] dark:md:shadow-[12px_0_40px_-16px_rgba(0,0,0,0.5)] px-5 sm:px-8 md:px-10 pt-[calc(1.5rem+env(safe-area-inset-top))] pb-[calc(1.5rem+env(safe-area-inset-bottom))] md:py-10 relative z-10">
+        <div className="flex justify-center md:justify-start">
+          <BrandLogo size="md" tone="adaptive" />
         </div>
 
-        <p className="text-center text-[11px] text-slate-400">
-          Medipro SaaS &copy; {new Date().getFullYear()} — Plataforma Especializada para Construção & Reformas
-        </p>
-      </div>
+        <div className="my-auto w-full max-w-[380px] mx-auto py-8">
+          <LoginForm />
+        </div>
+
+        <footer className="space-y-3 pt-4 border-t border-border/50">
+          <div className="flex flex-wrap items-center justify-center md:justify-start gap-x-4 gap-y-1.5 text-[11px] text-muted-foreground">
+            <span className="inline-flex items-center gap-1.5">
+              <CheckCircle2 className="h-3.5 w-3.5 text-primary shrink-0" />
+              <span>Medições Precisas</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <Zap className="h-3.5 w-3.5 text-primary shrink-0" />
+              <span>Aprovação Ágil</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <ShieldCheck className="h-3.5 w-3.5 text-primary shrink-0" />
+              <span>Dados Seguros</span>
+            </span>
+          </div>
+
+          <p className="text-center md:text-left text-[11px] text-muted-foreground/80">
+            MediPro SaaS &copy; {new Date().getFullYear()} — Plataforma Especializada para Construção &amp; Reformas
+          </p>
+        </footer>
+      </main>
+
+      {/* Coluna Direita — Palco Cinematográfico (montado apenas >= 768px) */}
+      {isDesktopOrTablet && <LoginShowcaseCanvas />}
     </div>
   )
 }

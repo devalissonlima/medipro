@@ -372,9 +372,9 @@ export function BudgetDetailPage() {
                 size="sm"
                 disabled={isBusy}
                 onClick={() => navigate(`/orcamentos/${budget.id}/editar`)}
-                className="h-9 text-xs gap-1.5 bg-slate-900 hover:bg-slate-800 text-white font-semibold shadow-xs"
+                className="h-9 text-xs gap-1.5 font-semibold"
               >
-                <Pencil className="h-3.5 w-3.5 text-amber-400" />
+                <Pencil className="h-3.5 w-3.5" />
                 <span>Editar</span>
               </Button>
             )}
@@ -605,7 +605,10 @@ export function BudgetDetailPage() {
         )}
 
       {/* Folha A4 Oficial Timbrada */}
-      <article className="bg-white rounded-2xl border border-slate-200/90 shadow-md overflow-hidden print:rounded-none print:border-0 print:shadow-none">
+      <article
+        data-paper="true"
+        className="bg-white rounded-2xl border border-slate-200/90 shadow-md overflow-hidden print:rounded-none print:border-0 print:shadow-none"
+      >
         <div
           className="h-3 w-full"
           style={{ backgroundColor: primaryColor }}

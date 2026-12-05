@@ -212,9 +212,9 @@ export function PublicBudgetPage() {
             type="button"
             size="sm"
             onClick={() => window.print()}
-            className="h-9 text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white gap-1.5 shadow-xs shrink-0"
+            className="h-9 text-xs font-bold gap-1.5 shrink-0"
           >
-            <Printer className="h-4 w-4 text-amber-400" />
+            <Printer className="h-4 w-4" />
             <span>Imprimir / Salvar PDF</span>
           </Button>
         </div>
@@ -266,7 +266,7 @@ export function PublicBudgetPage() {
                     disabled={
                       verifyCodeMutation.isPending || codeInput.length !== 6
                     }
-                    className="h-9 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold px-4"
+                    className="h-9 text-xs font-semibold px-4"
                   >
                     {verifyCodeMutation.isPending
                       ? "Validando..."
@@ -360,7 +360,10 @@ export function PublicBudgetPage() {
         )}
 
         {/* Folha A4 Oficial */}
-        <article className="bg-white rounded-2xl border border-slate-200/90 shadow-md overflow-hidden print:rounded-none print:border-0 print:shadow-none">
+        <article
+          data-paper="true"
+          className="bg-white rounded-2xl border border-slate-200/90 shadow-md overflow-hidden print:rounded-none print:border-0 print:shadow-none"
+        >
           <div
             className="h-3 w-full"
             style={{ backgroundColor: primaryColor }}

@@ -250,9 +250,9 @@ export function ProjectDetailPage({
                 type="button"
                 size="sm"
                 onClick={() => navigate(`/medicoes/nova?projectId=${project.id}`)}
-                className="h-8 gap-1.5 bg-slate-900 text-xs font-semibold text-white hover:bg-slate-800 shadow-xs"
+                className="h-9 gap-1.5 text-xs font-semibold"
               >
-                <Plus className="h-3.5 w-3.5 text-amber-400" />
+                <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
                 <span>Nova Medição</span>
               </Button>
             )}
@@ -319,13 +319,13 @@ export function ProjectDetailPage({
         </div>
 
         {/* Abas de Navegação Interna */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pt-3 border-t border-slate-100">
+        <div className="flex items-center gap-1.5 overflow-x-auto flex-nowrap scrollbar-none pt-3 border-t border-slate-100">
           <Button
             type="button"
             variant="unstyled"
             size="auto"
             onClick={() => navigate(getProjectUrl(project, "dashboard"))}
-            className={`flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors shrink-0 ${
+            className={`min-h-11 md:min-h-0 flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors shrink-0 ${
               currentTab === "dashboard"
                 ? "bg-amber-500/15 text-amber-900 border border-amber-500/30"
                 : "text-slate-600 hover:bg-slate-100 border border-transparent"
@@ -340,7 +340,7 @@ export function ProjectDetailPage({
             variant="unstyled"
             size="auto"
             onClick={() => navigate(getProjectUrl(project, "medicoes"))}
-            className={`flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors shrink-0 ${
+            className={`min-h-11 md:min-h-0 flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors shrink-0 ${
               currentTab === "measurements"
                 ? "bg-amber-500/15 text-amber-900 border border-amber-500/30"
                 : "text-slate-600 hover:bg-slate-100 border border-transparent"
@@ -348,7 +348,7 @@ export function ProjectDetailPage({
           >
             <File className="h-4 w-4" />
             <span>{isMember ? "Minhas Medições" : "Medições da Obra"}</span>
-            <span className="rounded-full bg-white/90 px-1.5 py-0.2 text-[10px] font-bold text-slate-700 border border-slate-200">
+            <span className="rounded-full bg-white/90 px-1.5 py-0.5 text-[10px] font-bold text-slate-700 border border-slate-200 tabular-nums">
               {projectMeasurements.length}
             </span>
           </Button>
@@ -359,7 +359,7 @@ export function ProjectDetailPage({
               variant="unstyled"
               size="auto"
               onClick={() => navigate(getProjectUrl(project, "orcamentos"))}
-              className={`flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors shrink-0 ${
+              className={`min-h-11 md:min-h-0 flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors shrink-0 ${
                 currentTab === "budgets"
                   ? "bg-amber-500/15 text-amber-900 border border-amber-500/30"
                   : "text-slate-600 hover:bg-slate-100 border border-transparent"
@@ -367,7 +367,7 @@ export function ProjectDetailPage({
             >
               <ReceiptText className="h-4 w-4" />
               <span>Orçamentos</span>
-              <span className="rounded-full bg-white/90 px-1.5 py-0.2 text-[10px] font-bold text-slate-700 border border-slate-200">
+              <span className="rounded-full bg-white/90 px-1.5 py-0.5 text-[10px] font-bold text-slate-700 border border-slate-200 tabular-nums">
                 {projectBudgets.length}
               </span>
             </Button>
@@ -379,15 +379,15 @@ export function ProjectDetailPage({
               variant="unstyled"
               size="auto"
               onClick={() => navigate(getProjectUrl(project, "equipe"))}
-              className={`flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors shrink-0 ${
+              className={`min-h-11 md:min-h-0 flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors shrink-0 ${
                 currentTab === "team"
                   ? "bg-amber-500/15 text-amber-900 border border-amber-500/30"
                   : "text-slate-600 hover:bg-slate-100 border border-transparent"
-              }`}
+            }`}
             >
               <Users className="h-4 w-4" />
               <span>Equipe</span>
-              <span className="rounded-full bg-white/90 px-1.5 py-0.2 text-[10px] font-bold text-slate-700 border border-slate-200">
+              <span className="rounded-full bg-white/90 px-1.5 py-0.5 text-[10px] font-bold text-slate-700 border border-slate-200 tabular-nums">
                 {activeMembersCount}
               </span>
             </Button>

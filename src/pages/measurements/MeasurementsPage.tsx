@@ -6,14 +6,17 @@ import {
   File,
   FileEdit,
   Plus,
-  Search,
-  X,
 } from "lucide-react"
+import { EmptyState } from "@/components/shared/EmptyState"
+import {
+  FilterToolbar,
+  type FilterStatusOption,
+} from "@/components/shared/FilterToolbar"
+import { KpiCard } from "@/components/shared/KpiCard"
+import { MobileFab } from "@/components/shared/MobileFab"
 import { PageContainer } from "@/components/shared/PageContainer"
 import { PageHeader } from "@/components/shared/PageHeader"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent } from "@/components/ui/card"
-import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import type { MeasurementStatus } from "@/types/measurement"
 import { formatCurrency } from "@/utils/calculations"
@@ -42,11 +45,7 @@ export function MeasurementsPage() {
     printMeasurementPdf,
   } = useMeasurements()
 
-  const statusOptions: {
-    label: string
-    value: MeasurementStatus | "all"
-    count: number
-  }[] = [
+  const statusOptions: FilterStatusOption<MeasurementStatus | "all">[] = [
     { label: "Todas", value: "all", count: metrics.totalCount },
     { label: "Rascunhos", value: "draft", count: metrics.draftCount },
     { label: "Enviadas", value: "submitted", count: metrics.pendingCount },
@@ -62,162 +61,87 @@ export function MeasurementsPage() {
     navigate(`/medicoes/editar/${id}`)
   }
 
+  const hasActiveFilters = searchTerm !== "" || statusFilter !== "all"
+
   return (
-    <PageContainer>
+    <PageContainer className="space-y-6 pb-20">
       <PageHeader
         title="Medições & Apontamentos"
         description="Gestão de medições de campo, rascunhos em elaboração e envio ágil para conferência e liquidação."
         actions={
           <Button
+            type="button"
             onClick={() => navigate("/medicoes/nova")}
-            className="gap-2 bg-slate-900 text-white hover:bg-slate-800 shadow-sm text-xs font-semibold h-10 px-4"
+            className="hidden md:inline-flex gap-2 text-xs h-10 px-4"
           >
-            <Plus className="h-4 w-4 text-amber-400" />
-            Nova Medição
+            <Plus className="h-4 w-4" strokeWidth={1.75} />
+            <span>Nova Medição</span>
           </Button>
         }
       />
 
       {/* Métricas Rápidas */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card className="border-slate-200/80 shadow-2xs bg-white">
-          <CardContent className="p-4 flex items-center justify-between">
-            <div>
-              <p className="text-xs text-slate-500 font-medium">
-                Rascunhos (Salvos)
-              </p>
-              {isLoading ? (
-                <Skeleton className="h-7 w-12 mt-1" />
-              ) : (
-                <h3 className="text-2xl font-bold text-slate-700 mt-0.5">
-                  {metrics.draftCount}
-                </h3>
-              )}
-            </div>
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-100 text-slate-600">
-              <FileEdit className="h-5 w-5" />
-            </div>
-          </CardContent>
-        </Card>
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 md:gap-4">
+        <KpiCard
+          loading={isLoading}
+          label="Rascunhos (Salvos)"
+          value={metrics.draftCount}
+          subtitle="Em elaboração"
+          icon={FileEdit}
+          tone="default"
+        />
 
-        <Card className="border-slate-200/80 shadow-2xs bg-white">
-          <CardContent className="p-4 flex items-center justify-between">
-            <div>
-              <p className="text-xs text-slate-500 font-medium">
-                Aguardando Aprovação
-              </p>
-              {isLoading ? (
-                <Skeleton className="h-7 w-12 mt-1" />
-              ) : (
-                <h3 className="text-2xl font-bold text-amber-700 mt-0.5">
-                  {metrics.pendingCount}
-                </h3>
-              )}
-            </div>
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-50 text-amber-700 border border-amber-200">
-              <Clock className="h-5 w-5" />
-            </div>
-          </CardContent>
-        </Card>
+        <KpiCard
+          loading={isLoading}
+          label="Aguardando Aprovação"
+          value={
+            <span className="text-amber-700 dark:text-amber-300">
+              {metrics.pendingCount}
+            </span>
+          }
+          subtitle="Enviadas para conferência"
+          icon={Clock}
+          tone="warning"
+        />
 
-        <Card className="border-slate-200/80 shadow-2xs bg-white">
-          <CardContent className="p-4 flex items-center justify-between">
-            <div>
-              <p className="text-xs text-slate-500 font-medium">
-                Valor Aprovado
-              </p>
-              {isLoading ? (
-                <Skeleton className="h-7 w-28 mt-1" />
-              ) : (
-                <h3 className="text-2xl font-bold text-emerald-700 mt-0.5 font-mono">
-                  {formatCurrency(metrics.approvedValue)}
-                </h3>
-              )}
-            </div>
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200">
-              <CheckCircle2 className="h-5 w-5" />
-            </div>
-          </CardContent>
-        </Card>
+        <KpiCard
+          loading={isLoading}
+          label="Valor Aprovado"
+          value={
+            <span className="font-mono text-emerald-700 dark:text-emerald-300">
+              {formatCurrency(metrics.approvedValue)}
+            </span>
+          }
+          subtitle="Liberado para faturamento"
+          icon={CheckCircle2}
+          tone="success"
+        />
 
-        <Card className="border-slate-200/80 shadow-2xs bg-white">
-          <CardContent className="p-4 flex items-center justify-between">
-            <div>
-              <p className="text-xs text-slate-500 font-medium">
-                Volume Total
-              </p>
-              {isLoading ? (
-                <Skeleton className="h-7 w-28 mt-1" />
-              ) : (
-                <h3 className="text-2xl font-bold text-slate-900 mt-0.5 font-mono">
-                  {formatCurrency(metrics.totalValue)}
-                </h3>
-              )}
-            </div>
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-700 border border-blue-200">
-              <DollarSign className="h-5 w-5" />
-            </div>
-          </CardContent>
-        </Card>
+        <KpiCard
+          loading={isLoading}
+          label="Volume Total"
+          value={
+            <span className="font-mono">{formatCurrency(metrics.totalValue)}</span>
+          }
+          subtitle={`Total de ${metrics.totalCount} medições`}
+          icon={DollarSign}
+          tone="info"
+        />
       </div>
 
-      {/* Filtros e Busca */}
-      <div className="space-y-3">
-        <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
-          <div className="relative flex-1 max-w-md">
-            <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400 pointer-events-none" />
-            <Input
-              placeholder="Buscar por título, obra ou cliente..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="pl-9 pr-9 h-10 border-slate-200 bg-white shadow-2xs focus-visible:ring-amber-500 text-xs"
-            />
-            {searchTerm && (
-              <Button
-                type="button"
-                variant="unstyled"
-                size="auto"
-                onClick={() => setSearchTerm("")}
-                className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-600"
-                aria-label="Limpar busca"
-              >
-                <X className="h-4 w-4" />
-              </Button>
-            )}
-          </div>
-
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
-            {statusOptions.map((opt) => {
-              const isSelected = statusFilter === opt.value
-              return (
-                <Button
-                  key={opt.value}
-                  type="button"
-                  variant="unstyled"
-                  size="auto"
-                  onClick={() => setStatusFilter(opt.value)}
-                  className={`shrink-0 inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition-all ${
-                    isSelected
-                      ? "bg-slate-900 text-white shadow-sm"
-                      : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-100 hover:text-slate-900"
-                  }`}
-                >
-                  <span>{opt.label}</span>
-                  <span
-                    className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold ${
-                      isSelected
-                        ? "bg-slate-800 text-amber-400"
-                        : "bg-slate-100 text-slate-500"
-                    }`}
-                  >
-                    {opt.count}
-                  </span>
-                </Button>
-              )
-            })}
-          </div>
-        </div>
-      </div>
+      <FilterToolbar
+        searchQuery={searchTerm}
+        onSearchChange={setSearchTerm}
+        searchPlaceholder="Buscar por título, obra ou cliente..."
+        statusOptions={statusOptions}
+        statusValue={statusFilter}
+        onStatusChange={setStatusFilter}
+        hasActiveFilters={hasActiveFilters}
+        onClearFilters={() => {
+          setSearchTerm("")
+          setStatusFilter("all")
+        }}
+      />
 
       {/* Conteúdo Principal / Tabela */}
       {isLoading ? (
@@ -227,28 +151,18 @@ export function MeasurementsPage() {
           <Skeleton className="h-14 w-full rounded-xl" />
         </div>
       ) : measurements.length === 0 ? (
-        <div className="flex min-h-[300px] flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center shadow-xs">
-          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-50 text-amber-600 border border-amber-200 mb-3">
-            <File className="h-7 w-7" />
-          </div>
-          <h3 className="text-base font-bold text-slate-900">
-            Nenhuma medição encontrada
-          </h3>
-          <p className="mt-1 max-w-sm text-xs text-slate-500 leading-relaxed">
-            {searchTerm || statusFilter !== "all"
+        <EmptyState
+          icon={File}
+          title="Nenhuma medição encontrada"
+          description={
+            hasActiveFilters
               ? "Tente alterar os filtros de busca ou status para visualizar as medições."
-              : "Lance uma medição ou salve um rascunho para continuar editando e enviar mais tarde."}
-          </p>
-          <div className="mt-5">
-            <Button
-              onClick={() => navigate("/medicoes/nova")}
-              className="gap-2 bg-slate-900 text-white hover:bg-slate-800 text-xs shadow-sm"
-            >
-              <Plus className="h-4 w-4" />
-              Criar Nova Medição
-            </Button>
-          </div>
-        </div>
+              : "Lance uma medição ou salve um rascunho para continuar editando e enviar mais tarde."
+          }
+          actionLabel="Nova Medição"
+          actionIcon={Plus}
+          onAction={() => navigate("/medicoes/nova")}
+        />
       ) : (
         <MeasurementTable
           measurements={measurements}
@@ -273,6 +187,12 @@ export function MeasurementsPage() {
           const ok = await deleteMeasurement(id)
           if (ok) closeDetailModal()
         }}
+      />
+
+      <MobileFab
+        label="Nova Medição"
+        icon={Plus}
+        onClick={() => navigate("/medicoes/nova")}
       />
     </PageContainer>
   )

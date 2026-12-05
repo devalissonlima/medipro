@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query"
 import { Link, useLocation } from "react-router-dom"
 import { ChevronRight, Home } from "lucide-react"
 import { apiQueryKeys } from "@/hooks/api/queryKeys"
+import { cn } from "@/lib/utils"
 import { useAuthStore } from "@/stores/authStore"
 import type {
   BudgetDetailResponse,
@@ -20,14 +21,18 @@ export function AppBreadcrumb() {
   const queryClient = useQueryClient()
   const tenantId = useAuthStore((s) => s.activeTenantId) || ""
 
-  const findBudgetTitle = (budgetId: string): { code?: string; title?: string } | null => {
+  const findBudgetTitle = (
+    budgetId: string
+  ): { code?: string; title?: string } | null => {
     if (!tenantId) return null
     const detail = queryClient.getQueryData<BudgetDetailResponse>(
       apiQueryKeys.budgets.detail(tenantId, budgetId)
     )
     if (detail) return { code: detail.code, title: detail.title }
 
-    const lists = queryClient.getQueriesData<PagedResult<BudgetListItemResponse>>({
+    const lists = queryClient.getQueriesData<
+      PagedResult<BudgetListItemResponse>
+    >({
       queryKey: apiQueryKeys.budgets.all(tenantId),
     })
     for (const [, pageData] of lists) {
@@ -44,7 +49,9 @@ export function AppBreadcrumb() {
     )
     if (detail) return detail.title
 
-    const lists = queryClient.getQueriesData<PagedResult<MeasurementListItemResponse>>({
+    const lists = queryClient.getQueriesData<
+      PagedResult<MeasurementListItemResponse>
+    >({
       queryKey: apiQueryKeys.measurements.all(tenantId),
     })
     for (const [, pageData] of lists) {
@@ -56,7 +63,11 @@ export function AppBreadcrumb() {
 
   const findProjectInfo = (
     projectId: string
-  ): { title: string; folderId?: string | null; folderName?: string | null } | null => {
+  ): {
+    title: string
+    folderId?: string | null
+    folderName?: string | null
+  } | null => {
     if (!tenantId) return null
     const detail = queryClient.getQueryData<ProjectDetailResponse>(
       apiQueryKeys.projects.detail(tenantId, projectId)
@@ -69,7 +80,9 @@ export function AppBreadcrumb() {
       }
     }
 
-    const lists = queryClient.getQueriesData<PagedResult<ProjectListItemResponse>>({
+    const lists = queryClient.getQueriesData<
+      PagedResult<ProjectListItemResponse>
+    >({
       queryKey: apiQueryKeys.projects.all(tenantId),
     })
     for (const [, pageData] of lists) {
@@ -97,10 +110,10 @@ export function AppBreadcrumb() {
     return (
       <nav
         aria-label="Breadcrumb"
-        className="flex items-center text-xs text-slate-500 font-medium"
+        className="flex items-center text-xs text-muted-foreground font-medium"
       >
-        <span className="flex items-center gap-1.5 text-slate-900 font-semibold">
-          <Home className="h-3.5 w-3.5 text-amber-500" />
+        <span className="flex items-center gap-1.5 text-foreground font-semibold">
+          <Home className="h-3.5 w-3.5 text-primary" strokeWidth={1.75} />
           <span>Início</span>
         </span>
       </nav>
@@ -126,7 +139,11 @@ export function AppBreadcrumb() {
     items.push({ label: "Meu Plano", isCurrent: true })
   } else if (first === "configuracoes") {
     items.push({ label: "Configurações", isCurrent: true })
-  } else if (first === "perfil" || first === "usuario" || first === "minha-conta") {
+  } else if (
+    first === "perfil" ||
+    first === "usuario" ||
+    first === "minha-conta"
+  ) {
     items.push({ label: "Minha Conta", isCurrent: true })
   } else if (first === "orcamentos") {
     items.push({
@@ -195,7 +212,8 @@ export function AppBreadcrumb() {
     } else if (segments.length === 3) {
       const project = findProjectInfo(segments[1])
       if (project?.folderId) {
-        const folderName = project.folderName || findFolderName(project.folderId)
+        const folderName =
+          project.folderName || findFolderName(project.folderId)
         if (folderName) {
           items.push({
             label: folderName,
@@ -229,28 +247,44 @@ export function AppBreadcrumb() {
   return (
     <nav
       aria-label="Breadcrumb"
-      className="flex items-center gap-1.5 text-xs text-slate-500 font-medium overflow-x-auto py-1"
+      className="flex items-center gap-1.5 text-xs text-muted-foreground font-medium overflow-x-auto py-1"
     >
+      <Link
+        to="/"
+        aria-label="Ir para o Início"
+        className="text-muted-foreground hover:text-primary transition-colors shrink-0"
+      >
+        <Home className="h-3.5 w-3.5" strokeWidth={1.75} />
+      </Link>
       {items.map((item, index) => {
         const isLast = index === items.length - 1
+        const isCodeOnly = /^(ORC|MED|PRJ)-/i.test(item.label)
 
         return (
           <div key={index} className="flex items-center gap-1.5 shrink-0">
-            {index > 0 && (
-              <ChevronRight className="h-3 w-3 text-slate-400 shrink-0" />
-            )}
+            <ChevronRight
+              className="h-3 w-3 text-muted-foreground/60 shrink-0"
+              strokeWidth={1.75}
+            />
             {item.href && !isLast ? (
               <Link
                 to={item.href}
-                className="hover:text-slate-900 transition-colors truncate max-w-[150px] sm:max-w-[200px]"
+                className={cn(
+                  "hover:text-foreground transition-colors truncate max-w-[150px] sm:max-w-[200px]",
+                  isCodeOnly && "font-mono"
+                )}
               >
                 {item.label}
               </Link>
             ) : (
               <span
-                className={`truncate max-w-[160px] sm:max-w-[260px] ${
-                  isLast ? "font-semibold text-slate-900" : "text-slate-600"
-                }`}
+                className={cn(
+                  "truncate max-w-[160px] sm:max-w-[280px]",
+                  isLast
+                    ? "font-semibold text-foreground"
+                    : "text-muted-foreground",
+                  isCodeOnly && "font-mono"
+                )}
               >
                 {item.label}
               </span>

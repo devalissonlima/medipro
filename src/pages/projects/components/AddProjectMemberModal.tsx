@@ -1,15 +1,8 @@
 import React, { useMemo, useState } from "react"
 import { Link } from "react-router-dom"
 import { AlertCircle, UserPlus } from "lucide-react"
+import { ResponsiveModal } from "@/components/shared/ResponsiveModal"
 import { Button } from "@/components/ui/button"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Select } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -109,7 +102,7 @@ export const AddProjectMemberModal: React.FC<AddProjectMemberModalProps> = ({
   }
 
   return (
-    <Dialog
+    <ResponsiveModal
       open={isOpen}
       onOpenChange={(open) => {
         if (!open) {
@@ -117,127 +110,122 @@ export const AddProjectMemberModal: React.FC<AddProjectMemberModalProps> = ({
           onClose()
         }
       }}
+      maxWidthClassName="md:max-w-md"
+      icon={
+        <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-amber-500/15 text-amber-600">
+          <UserPlus className="h-5 w-5" />
+        </div>
+      }
+      title="Adicionar Membro na Obra"
+      description="Aloque um colaborador da empresa para este projeto."
+      asForm
+      onSubmit={handleSubmit}
+      footer={
+        <>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={isSubmitting}
+            onClick={onClose}
+            className="text-xs"
+          >
+            Cancelar
+          </Button>
+          <Button
+            type="submit"
+            disabled={isSubmitting || isLoading || availableMembers.length === 0}
+            className="text-xs"
+          >
+            {isSubmitting ? "Alocando..." : "Alocar na Obra"}
+          </Button>
+        </>
+      }
     >
-      <DialogContent className="sm:max-w-md bg-white">
-        <DialogHeader>
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-amber-500/15 text-amber-600">
-              <UserPlus className="h-5 w-5" />
-            </div>
-            <div>
-              <DialogTitle>Adicionar Membro na Obra</DialogTitle>
-              <DialogDescription>
-                Aloque um colaborador da empresa para este projeto.
-              </DialogDescription>
-            </div>
+      <div className="space-y-4">
+        {error && (
+          <div className="flex items-center gap-2 rounded-lg bg-rose-50 border border-rose-200 p-2.5 text-xs text-rose-700 font-medium">
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            <span>{error}</span>
           </div>
-        </DialogHeader>
+        )}
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          {error && (
-            <div className="flex items-center gap-2 rounded-lg bg-rose-50 border border-rose-200 p-2.5 text-xs text-rose-700 font-medium">
-              <AlertCircle className="h-4 w-4 shrink-0" />
-              <span>{error}</span>
+        {isLoading ? (
+          <Skeleton className="h-24 w-full rounded-xl" />
+        ) : (
+          <>
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-slate-700">
+                Colaborador da Empresa{" "}
+                <span className="text-rose-500">*</span>
+              </label>
+              <Select
+                value={selectedMembershipId}
+                onChange={(e) => handleSelectMember(e.target.value)}
+                className="bg-white"
+              >
+                <option value="">
+                  {availableMembers.length === 0
+                    ? "Nenhum colaborador disponível para alocar"
+                    : "Selecione um membro da equipe..."}
+                </option>
+                {availableMembers.map((member) => (
+                  <option key={member.id} value={member.id}>
+                    {member.displayName} (
+                    {member.role === "PROJECT_SUPERVISOR"
+                      ? "Encarregado"
+                      : "Instalador"}
+                    )
+                  </option>
+                ))}
+              </Select>
+              <p className="text-[11px] text-slate-500">
+                Não encontrou quem procura?{" "}
+                <Link
+                  to="/equipe"
+                  className="font-semibold text-amber-700 hover:underline"
+                  onClick={onClose}
+                >
+                  Cadastre em Minha Equipe
+                </Link>
+                .
+              </p>
             </div>
-          )}
 
-          {isLoading ? (
-            <Skeleton className="h-24 w-full rounded-xl" />
-          ) : (
-            <>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <label className="text-xs font-semibold text-slate-700">
-                  Colaborador da Empresa{" "}
-                  <span className="text-rose-500">*</span>
+                  Papel na Obra
                 </label>
                 <Select
-                  value={selectedMembershipId}
-                  onChange={(e) => handleSelectMember(e.target.value)}
-                  className="bg-white"
+                  value={projectRole}
+                  onChange={(e) =>
+                    setProjectRole(
+                      e.target.value as "MEMBER" | "PROJECT_SUPERVISOR"
+                    )
+                  }
                 >
-                  <option value="">
-                    {availableMembers.length === 0
-                      ? "Nenhum colaborador disponível para alocar"
-                      : "Selecione um membro da equipe..."}
+                  <option value="MEMBER">Membro / Instalador</option>
+                  <option value="PROJECT_SUPERVISOR">
+                    Encarregado / Supervisor
                   </option>
-                  {availableMembers.map((member) => (
-                    <option key={member.id} value={member.id}>
-                      {member.displayName} (
-                      {member.role === "PROJECT_SUPERVISOR"
-                        ? "Encarregado"
-                        : "Instalador"}
-                      )
-                    </option>
-                  ))}
                 </Select>
-                <p className="text-[11px] text-slate-500">
-                  Não encontrou quem procura?{" "}
-                  <Link
-                    to="/equipe"
-                    className="font-semibold text-amber-700 hover:underline"
-                    onClick={onClose}
-                  >
-                    Cadastre em Minha Equipe
-                  </Link>
-                  .
-                </p>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-slate-700">
-                    Papel na Obra
-                  </label>
-                  <Select
-                    value={projectRole}
-                    onChange={(e) =>
-                      setProjectRole(
-                        e.target.value as "MEMBER" | "PROJECT_SUPERVISOR"
-                      )
-                    }
-                  >
-                    <option value="MEMBER">Membro / Instalador</option>
-                    <option value="PROJECT_SUPERVISOR">
-                      Encarregado / Supervisor
-                    </option>
-                  </Select>
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-slate-700">
-                    Especialidade <span className="text-rose-500">*</span>
-                  </label>
-                  <Input
-                    value={specialtyTag}
-                    onChange={(e) => setSpecialtyTag(e.target.value)}
-                    placeholder="Ex: Azulejista, Pintor"
-                    required
-                  />
-                </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-slate-700">
+                  Especialidade <span className="text-rose-500">*</span>
+                </label>
+                <Input
+                  value={specialtyTag}
+                  onChange={(e) => setSpecialtyTag(e.target.value)}
+                  placeholder="Ex: Azulejista, Pintor"
+                  required
+                />
               </div>
-            </>
-          )}
-
-          <DialogFooter className="gap-2 pt-2">
-            <Button
-              type="button"
-              variant="outline"
-              disabled={isSubmitting}
-              onClick={onClose}
-              className="text-xs"
-            >
-              Cancelar
-            </Button>
-            <Button
-              type="submit"
-              disabled={isSubmitting || isLoading || availableMembers.length === 0}
-              className="bg-slate-900 text-white hover:bg-slate-800 text-xs"
-            >
-              {isSubmitting ? "Alocando..." : "Alocar na Obra"}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+            </div>
+          </>
+        )}
+      </div>
+    </ResponsiveModal>
   )
 }

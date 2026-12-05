@@ -8,7 +8,7 @@ import {
   Plus,
   Power,
 } from "lucide-react"
-import { Badge } from "@/components/ui/badge"
+import { StatusBadge } from "@/components/shared/StatusBadge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card"
 import { useAuthStore } from "@/stores/authStore"
@@ -63,51 +63,42 @@ export function ClientCard({
 
   return (
     <Card
-      className={`flex flex-col justify-between border-slate-200/90 bg-white shadow-2xs hover:shadow-md transition-all duration-200 relative group overflow-hidden ${
+      className={`flex flex-col justify-between border-border bg-card shadow-card hover:shadow-elevated hover:border-primary/40 transition-all duration-200 relative group overflow-hidden ${
         !isActive ? "opacity-75" : ""
       }`}
     >
       <div
         className={`h-1 w-full transition-colors ${
           isActive
-            ? "bg-slate-200 group-hover:bg-amber-500"
-            : "bg-slate-300"
+            ? "bg-border group-hover:bg-primary"
+            : "bg-muted"
         }`}
       />
 
       <CardHeader className="p-4 sm:p-5 pb-3 space-y-2.5">
         <div className="flex items-start justify-between gap-2">
-          <Badge
-            variant="outline"
-            className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${typeConfig.badgeClass}`}
-          >
-            {typeConfig.label}
-          </Badge>
+          <StatusBadge
+            status={client.type}
+            label={typeConfig.label}
+            showDot={false}
+            size="sm"
+          />
 
-          <Badge
-            variant="outline"
-            className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
-              isActive
-                ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                : "bg-slate-100 text-slate-600 border-slate-200"
-            }`}
-          >
-            {isActive ? "Ativo" : "Inativo"}
-          </Badge>
+          <StatusBadge status={client.status} size="sm" />
         </div>
 
         <div>
-          <h3 className="font-bold text-slate-900 text-base leading-snug group-hover:text-amber-800 transition-colors">
+          <h3 className="font-display font-bold text-foreground text-base leading-snug group-hover:text-primary transition-colors">
             {client.name}
           </h3>
           {client.companyName && (
-            <p className="text-xs font-medium text-slate-600 mt-0.5 flex items-center gap-1">
-              <Building2 className="h-3 w-3 text-slate-400 shrink-0" />
+            <p className="text-xs font-medium text-muted-foreground mt-0.5 flex items-center gap-1.5">
+              <Building2 className="h-3 w-3 text-muted-foreground shrink-0" strokeWidth={1.75} />
               <span>{client.companyName}</span>
             </p>
           )}
           {client.document && (
-            <p className="text-[11px] font-mono text-slate-500 mt-0.5">
+            <p className="text-[11px] font-mono text-muted-foreground mt-0.5 tabular-nums">
               {onlyDigits(client.document).length > 11 ? "CNPJ" : "CPF"}:{" "}
               {formatDocumentDisplay(client.document)}
             </p>
@@ -115,8 +106,8 @@ export function ClientCard({
         </div>
 
         {addressFormatted && (
-          <p className="text-[11px] text-slate-500 flex items-start gap-1 leading-relaxed">
-            <MapPin className="h-3 w-3 text-slate-400 shrink-0 mt-0.5" />
+          <p className="text-[11px] text-muted-foreground flex items-start gap-1.5 leading-relaxed">
+            <MapPin className="h-3 w-3 text-muted-foreground shrink-0 mt-0.5" strokeWidth={1.75} />
             <span className="line-clamp-2">{addressFormatted}</span>
           </p>
         )}
@@ -128,58 +119,58 @@ export function ClientCard({
             href={whatsappUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 transition-colors"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/15 transition-colors tabular-nums"
           >
-            <MessageCircle className="h-3.5 w-3.5" />
+            <MessageCircle className="h-3.5 w-3.5" strokeWidth={1.75} />
             <span>{formatPhoneDisplay(client.phone)}</span>
           </a>
 
           {client.email && (
             <a
               href={`mailto:${client.email}`}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-2 py-1 text-xs text-slate-600 hover:bg-slate-200 transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-muted/60 px-2 py-1 text-xs text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
               title={client.email}
             >
-              <Mail className="h-3.5 w-3.5" />
+              <Mail className="h-3.5 w-3.5" strokeWidth={1.75} />
               <span className="truncate max-w-[140px]">{client.email}</span>
             </a>
           )}
         </div>
 
-        <div className="rounded-xl bg-slate-50 border border-slate-100 p-3 flex items-center justify-between text-xs">
+        <div className="rounded-xl bg-muted/50 border border-border p-3 flex items-center justify-between text-xs">
           <div>
-            <span className="text-[10px] text-slate-400 uppercase font-semibold block">
-              Medições:
+            <span className="text-[10px] text-muted-foreground uppercase font-semibold block">
+              Medições
             </span>
-            <span className="font-bold text-slate-800">
+            <span className="font-bold text-foreground tabular-nums">
               {client.totalMeasurementsCount}{" "}
               {client.totalMeasurementsCount === 1 ? "medição" : "medições"}
             </span>
           </div>
 
           <div className="text-right">
-            <span className="text-[10px] text-slate-400 uppercase font-semibold block">
-              Total Faturado:
+            <span className="text-[10px] text-muted-foreground uppercase font-semibold block">
+              Total Faturado
             </span>
-            <span className="font-mono font-bold text-slate-900 text-sm">
+            <span className="font-mono font-bold text-foreground text-sm tabular-nums">
               {formatCurrency(client.totalBilledAmount)}
             </span>
           </div>
         </div>
       </CardContent>
 
-      <CardFooter className="p-3 sm:p-4 pt-2 border-t border-slate-100 bg-slate-50/50 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1">
+      <CardFooter className="p-3 sm:p-4 pt-2.5 border-t border-border bg-muted/30 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5">
           {isSolo && isActive && (
             <Button
               type="button"
               variant="outline"
               size="sm"
               onClick={() => onCreateMeasurement(client)}
-              className="h-8 text-xs font-semibold border-amber-300 text-amber-900 bg-amber-50/60 hover:bg-amber-100 gap-1 px-2.5 shadow-2xs"
+              className="h-8 text-xs font-semibold border-primary/35 text-primary bg-primary/10 hover:bg-primary/15 gap-1 px-2.5"
               title="Lançar nova medição para este cliente"
             >
-              <Plus className="h-3.5 w-3.5 text-amber-600" />
+              <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
               <span>Nova Medição</span>
             </Button>
           )}
@@ -189,10 +180,10 @@ export function ClientCard({
             variant="ghost"
             size="sm"
             onClick={() => onOpenHistory(client)}
-            className="h-8 text-xs text-slate-600 hover:text-slate-900 hover:bg-slate-200/60 gap-1 px-2"
+            className="h-8 text-xs text-muted-foreground hover:text-foreground gap-1.5 px-2"
             title="Ver detalhes, endereços e histórico"
           >
-            <History className="h-3.5 w-3.5 text-slate-400" />
+            <History className="h-3.5 w-3.5" strokeWidth={1.75} />
             <span className="hidden sm:inline">Detalhes</span>
           </Button>
         </div>
@@ -204,10 +195,10 @@ export function ClientCard({
               variant="ghost"
               size="sm"
               onClick={() => onEdit(client)}
-              className="h-8 w-8 p-0 text-slate-500 hover:text-slate-900 hover:bg-slate-200/60"
+              className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground"
               title="Editar cliente"
             >
-              <Pencil className="h-3.5 w-3.5" />
+              <Pencil className="h-3.5 w-3.5" strokeWidth={1.75} />
             </Button>
 
             <Button
@@ -218,12 +209,12 @@ export function ClientCard({
               onClick={() => onToggleStatus(client)}
               className={`h-8 w-8 p-0 ${
                 isActive
-                  ? "text-slate-400 hover:text-amber-700 hover:bg-amber-50"
-                  : "text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50"
+                  ? "text-muted-foreground hover:text-amber-700 dark:hover:text-amber-300 hover:bg-amber-500/10"
+                  : "text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10"
               }`}
               title={isActive ? "Inativar cliente" : "Reativar cliente"}
             >
-              <Power className="h-3.5 w-3.5" />
+              <Power className="h-3.5 w-3.5" strokeWidth={1.75} />
             </Button>
           </div>
         )}

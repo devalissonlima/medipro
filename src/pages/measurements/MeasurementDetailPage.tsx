@@ -380,9 +380,9 @@ export function MeasurementDetailPage() {
               <Button
                 size="sm"
                 onClick={() => navigate(`/medicoes/editar/${measurement.id}`)}
-                className="h-9 text-xs gap-1.5 bg-slate-900 hover:bg-slate-800 text-white font-semibold shadow-xs flex-1 sm:flex-initial"
+                className="h-9 text-xs gap-1.5 font-semibold flex-1 sm:flex-initial"
               >
-                <Pencil className="h-3.5 w-3.5 text-amber-400" />
+                <Pencil className="h-3.5 w-3.5" />
                 <span>Editar</span>
               </Button>
             )}
@@ -882,12 +882,15 @@ export function MeasurementDetailPage() {
             Medições &amp; Obras
           </div>
 
-          <div className="flex flex-col items-end gap-1 rounded-xl bg-slate-900 text-white p-3.5 px-5 shadow-xs">
+          <div
+            data-sidebar="true"
+            className="flex flex-col items-end gap-1 rounded-xl border border-sidebar-border bg-sidebar text-sidebar-foreground print:bg-slate-900 print:text-white p-3.5 px-5 shadow-xs"
+          >
             <div className="flex items-baseline justify-between sm:justify-end gap-3">
-              <span className="text-xs font-semibold text-slate-300 uppercase tracking-wider">
+              <span className="text-xs font-semibold text-sidebar-foreground/75 print:text-slate-300 uppercase tracking-wider">
                 Valor Total:
               </span>
-              <span className="text-xl sm:text-2xl font-black font-mono text-amber-400">
+              <span className="text-xl sm:text-2xl font-black font-mono tabular-nums text-amber-400">
                 {formatCurrency(measurement.grandTotal)}
               </span>
             </div>

@@ -356,7 +356,7 @@ export function ClientHistoryDrawer({
                   size="sm"
                   variant="outline"
                   onClick={openAddAddress}
-                  className="h-7 text-xs gap-1 px-2.5"
+                  className="min-h-10 md:min-h-0 md:h-7 text-xs gap-1 px-2.5"
                 >
                   <Plus className="h-3.5 w-3.5" />
                   Adicionar Endereço
@@ -369,16 +369,17 @@ export function ClientHistoryDrawer({
                 onSubmit={handleSaveAddress}
                 className="rounded-xl border border-amber-200 bg-amber-50/40 p-3.5 space-y-2.5"
               >
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                   <Input
                     placeholder="Identificação (Ex: Obra Jardins)"
                     value={addressForm.label}
                     onChange={(e) =>
                       setAddressForm((prev) => ({ ...prev, label: e.target.value }))
                     }
-                    className="h-8 text-xs bg-white"
+                    className="md:h-8 md:text-xs bg-white"
                   />
                   <Input
+                    inputMode="numeric"
                     placeholder="CEP (00000-000)"
                     maxLength={9}
                     value={addressForm.zipCode}
@@ -388,12 +389,13 @@ export function ClientHistoryDrawer({
                         zipCode: maskCep(e.target.value),
                       }))
                     }
-                    className="h-8 text-xs bg-white font-mono"
+                    className="md:h-8 md:text-xs bg-white font-mono"
                   />
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                <div className="grid grid-cols-3 md:grid-cols-4 gap-2">
                   <Input
                     placeholder="Rua / Avenida"
+                    autoComplete="street-address"
                     value={addressForm.street}
                     onChange={(e) =>
                       setAddressForm((prev) => ({
@@ -401,10 +403,10 @@ export function ClientHistoryDrawer({
                         street: e.target.value,
                       }))
                     }
-                    className="h-8 text-xs bg-white sm:col-span-3"
+                    className="md:h-8 md:text-xs bg-white col-span-3"
                   />
                   <Input
-                    placeholder="Número"
+                    placeholder="Nº"
                     value={addressForm.number}
                     onChange={(e) =>
                       setAddressForm((prev) => ({
@@ -412,10 +414,8 @@ export function ClientHistoryDrawer({
                         number: e.target.value,
                       }))
                     }
-                    className="h-8 text-xs bg-white sm:col-span-1"
+                    className="md:h-8 md:text-xs bg-white col-span-1"
                   />
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   <Input
                     placeholder="Bairro"
                     value={addressForm.neighborhood}
@@ -425,18 +425,20 @@ export function ClientHistoryDrawer({
                         neighborhood: e.target.value,
                       }))
                     }
-                    className="h-8 text-xs bg-white"
+                    className="md:h-8 md:text-xs bg-white col-span-2 md:col-span-1"
                   />
                   <Input
                     placeholder="Cidade *"
+                    autoComplete="address-level2"
                     value={addressForm.city}
                     onChange={(e) =>
                       setAddressForm((prev) => ({ ...prev, city: e.target.value }))
                     }
-                    className="h-8 text-xs bg-white"
+                    className="md:h-8 md:text-xs bg-white col-span-2"
                   />
                   <Input
                     placeholder="UF"
+                    autoComplete="address-level1"
                     maxLength={2}
                     value={addressForm.state}
                     onChange={(e) =>
@@ -445,17 +447,17 @@ export function ClientHistoryDrawer({
                         state: e.target.value.toUpperCase(),
                       }))
                     }
-                    className="h-8 text-xs bg-white uppercase"
+                    className="md:h-8 md:text-xs bg-white uppercase col-span-1"
                   />
                 </div>
-                <div className="flex items-center justify-end gap-2 pt-1">
+                <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 pt-1">
                   <Button
                     type="button"
                     variant="ghost"
                     size="sm"
                     onClick={() => setAddressFormOpen(false)}
                     disabled={isAddressSaving}
-                    className="h-7 text-xs"
+                    className="min-h-10 md:min-h-0 md:h-7 text-xs w-full sm:w-auto"
                   >
                     Cancelar
                   </Button>
@@ -463,7 +465,7 @@ export function ClientHistoryDrawer({
                     type="submit"
                     size="sm"
                     disabled={isAddressSaving}
-                    className="h-7 text-xs bg-slate-900 text-white hover:bg-slate-800"
+                    className="min-h-10 md:min-h-0 md:h-7 text-xs w-full sm:w-auto"
                   >
                     {isAddressSaving ? "Salvando..." : "Salvar Endereço"}
                   </Button>
@@ -632,7 +634,7 @@ export function ClientHistoryDrawer({
                   type="button"
                   size="sm"
                   onClick={handleCreateMeasurement}
-                  className="h-7 text-xs bg-slate-900 text-white hover:bg-slate-800 gap-1 px-2.5 shadow-2xs"
+                  className="h-7 text-xs gap-1 px-2.5"
                 >
                   <Plus className="h-3.5 w-3.5" />
                   <span>Nova Medição</span>

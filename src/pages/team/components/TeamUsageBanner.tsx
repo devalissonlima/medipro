@@ -1,8 +1,8 @@
-import { Users, AlertTriangle, ArrowUpRight } from "lucide-react"
+import { AlertTriangle, ArrowUpRight, Users } from "lucide-react"
 import { useNavigate } from "react-router-dom"
-import { Card, CardContent } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Card, CardContent } from "@/components/ui/card"
 import type { TeamPlanUsage } from "@/types/team"
 
 interface TeamUsageBannerProps {
@@ -25,36 +25,36 @@ export function TeamUsageBanner({ usage }: TeamUsageBannerProps) {
   const availableLicenses = Math.max(0, usage.maxLicenses - usage.usedLicenses)
 
   return (
-    <Card className="border-slate-200/90 bg-white shadow-2xs overflow-hidden">
+    <Card className="border-border bg-card shadow-card overflow-hidden">
       <CardContent className="p-4 sm:p-5">
         <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
           <div className="space-y-2 flex-1 max-w-xl w-full">
             <div className="flex flex-wrap items-center gap-2">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-900 text-amber-400 shrink-0">
-                <Users className="h-4 w-4" />
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-primary shrink-0">
+                <Users className="h-4 w-4" strokeWidth={1.75} />
               </div>
-              <h3 className="text-sm font-bold text-slate-900">
+              <h3 className="font-display text-sm font-bold text-foreground">
                 Capacidade de Usuários &amp; Licenças do Plano
               </h3>
               <Badge
                 variant="outline"
-                className="text-[10px] font-semibold bg-slate-50 text-slate-700 border-slate-300"
+                className="text-[10px] font-semibold bg-secondary text-foreground border-border"
               >
                 {usage.planName}
               </Badge>
             </div>
 
             <div className="space-y-1">
-              <div className="flex justify-between items-center text-xs">
-                <span className="font-semibold text-slate-700">
+              <div className="flex justify-between items-center text-xs tabular-nums">
+                <span className="font-semibold text-foreground/90">
                   {usage.usedLicenses} de {usage.maxLicenses} vagas utilizadas
                 </span>
-                <span className="text-slate-500 font-mono text-[11px]">
+                <span className="text-muted-foreground font-mono text-[11px]">
                   {usage.percentage}% ocupado
                 </span>
               </div>
 
-              <div className="w-full h-2.5 rounded-full bg-slate-100 overflow-hidden border border-slate-200/60">
+              <div className="w-full h-2.5 rounded-full bg-muted overflow-hidden border border-border/60">
                 <div
                   className={`h-full transition-all duration-300 rounded-full ${getProgressColor()}`}
                   style={{ width: `${usage.percentage}%` }}
@@ -62,24 +62,30 @@ export function TeamUsageBanner({ usage }: TeamUsageBannerProps) {
               </div>
             </div>
 
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-muted-foreground tabular-nums">
               {usage.isAtLimit ? (
-                <span className="text-rose-600 font-medium flex items-center gap-1.5">
-                  <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                  Limite de licenças do plano atingido. Exclua um usuário ou faça upgrade para cadastrar novos acessos.
+                <span className="text-rose-600 dark:text-rose-400 font-medium flex items-center gap-1.5">
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+                  Limite de licenças do plano atingido. Exclua um usuário ou faça
+                  upgrade para cadastrar novos acessos.
                 </span>
               ) : usage.isNearLimit ? (
-                <span className="text-amber-700 font-medium flex items-center gap-1.5">
-                  <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                <span className="text-amber-700 dark:text-amber-300 font-medium flex items-center gap-1.5">
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
                   Restam apenas {availableLicenses}{" "}
-                  {availableLicenses === 1 ? "vaga disponível" : "vagas disponíveis"} no seu plano atual.
+                  {availableLicenses === 1
+                    ? "vaga disponível"
+                    : "vagas disponíveis"}{" "}
+                  no seu plano atual.
                 </span>
               ) : (
-                <span className="text-slate-600">
+                <span>
                   Você ainda possui{" "}
-                  <strong>
+                  <strong className="text-foreground">
                     {availableLicenses}{" "}
-                    {availableLicenses === 1 ? "vaga disponível" : "vagas disponíveis"}
+                    {availableLicenses === 1
+                      ? "vaga disponível"
+                      : "vagas disponíveis"}
                   </strong>{" "}
                   para convidar Supervisores ou Membros.
                 </span>
@@ -92,10 +98,10 @@ export function TeamUsageBanner({ usage }: TeamUsageBannerProps) {
               type="button"
               variant="outline"
               onClick={() => navigate("/plano")}
-              className="text-xs font-semibold h-9 px-4 border-slate-300 text-slate-800 hover:bg-slate-100 gap-1.5 shadow-2xs"
+              className="text-xs font-semibold h-9 px-4 gap-1.5"
             >
               <span>Gerenciar Plano</span>
-              <ArrowUpRight className="h-4 w-4 text-slate-500" />
+              <ArrowUpRight className="h-4 w-4 text-muted-foreground" strokeWidth={1.75} />
             </Button>
           </div>
         </div>

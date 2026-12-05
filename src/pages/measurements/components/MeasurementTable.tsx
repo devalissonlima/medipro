@@ -89,31 +89,265 @@ export function MeasurementTable({
     <GroupedMeasurementsList
       measurements={measurements}
       renderGroupContent={(groupItems) => (
-        <div className="rounded-xl border border-slate-200/90 bg-white overflow-hidden shadow-xs">
-          <Table>
-            <TableHeader className="bg-slate-50/80">
-              <TableRow className="border-b border-slate-200">
-                <TableHead className="font-semibold text-slate-700 text-xs">
-                  Medição / Obra
-                </TableHead>
-                <TableHead className="font-semibold text-slate-700 text-xs">
-                  Destinatário
-                </TableHead>
-                <TableHead className="font-semibold text-slate-700 text-xs w-36">
-                  Data / Atualização
-                </TableHead>
-                <TableHead className="font-semibold text-slate-700 text-xs text-center w-20">
-                  Itens
-                </TableHead>
-                <TableHead className="font-semibold text-slate-700 text-xs w-36 text-right">
-                  Valor Total
-                </TableHead>
-                <TableHead className="font-semibold text-slate-700 text-xs w-36 text-center">
-                  Status
-                </TableHead>
-                <TableHead className="font-semibold text-slate-700 text-xs w-40 text-center">
-                  Ações
-                </TableHead>
+        <>
+          {/* Cards Mobile (< 768px) */}
+          <div className="md:hidden space-y-2.5">
+            {groupItems.map((measurement) => {
+              const canEdit =
+                measurement.status !== "approved" &&
+                !measurement.isLockedInPayout
+              const canDelete =
+                measurement.status !== "approved" &&
+                !measurement.isLockedInPayout
+              const isDraft = measurement.status === "draft"
+              const isBusy = pendingActionId === measurement.id
+              const itemsCount =
+                measurement.itemsCount ?? measurement.items.length
+              const lastActivityTime = formatLastActivityTimePtBr(
+                measurement.updatedAt,
+                measurement.createdAt
+              )
+
+              return (
+                <div
+                  key={measurement.id}
+                  className="rounded-xl border border-border bg-card p-3.5 shadow-card space-y-3"
+                >
+                  <div className="flex items-start justify-between gap-2.5">
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {measurement.code && (
+                          <span className="font-mono text-[10px] font-semibold rounded border border-border bg-muted/60 px-1.5 py-0.5 text-muted-foreground">
+                            {measurement.code}
+                          </span>
+                        )}
+                        {measurement.isLockedInPayout && (
+                          <span className="inline-flex items-center gap-1 rounded border border-border bg-muted px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground">
+                            <Lock className="h-3 w-3" strokeWidth={1.75} />
+                            Quitada
+                          </span>
+                        )}
+                      </div>
+
+                      <Button
+                        type="button"
+                        variant="unstyled"
+                        size="auto"
+                        onClick={() => navigate(`/medicoes/${measurement.id}`)}
+                        className="font-bold text-foreground text-sm hover:text-primary text-left block leading-snug"
+                      >
+                        {measurement.title}
+                      </Button>
+
+                      {measurement.projectTitle && (
+                        <p className="text-xs text-muted-foreground line-clamp-1">
+                          {measurement.projectTitle}
+                        </p>
+                      )}
+                    </div>
+
+                    <MeasurementStatusBadge status={measurement.status} />
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                    <span className="flex items-center gap-1.5 min-w-0 truncate">
+                      <Building2 className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+                      <span className="truncate">
+                        {measurement.clientName ||
+                          measurement.collaboratorName ||
+                          "Liderança de Campo"}
+                      </span>
+                    </span>
+                    <span className="shrink-0 font-mono text-[11px] tabular-nums">
+                      {itemsCount} {itemsCount === 1 ? "item" : "itens"}
+                    </span>
+                  </div>
+
+                  <div className="flex items-end justify-between gap-2 pt-2.5 border-t border-border/70">
+                    <div>
+                      <span className="text-[11px] font-mono text-muted-foreground block tabular-nums">
+                        {formatShortDatePtBr(measurement.date)}
+                        {lastActivityTime ? ` · ${lastActivityTime}` : ""}
+                      </span>
+                      <span className="font-mono text-base font-bold text-foreground tabular-nums">
+                        {formatCurrency(measurement.grandTotal)}
+                      </span>
+                    </div>
+
+                    {deletingId === measurement.id ? (
+                      <div className="flex items-center gap-1.5">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          disabled={isBusy}
+                          className="min-h-11 px-3 text-xs"
+                          onClick={() => setDeletingId(null)}
+                        >
+                          Não
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="destructive"
+                          size="sm"
+                          disabled={isBusy}
+                          className="min-h-11 px-3 text-xs"
+                          onClick={async () => {
+                            await onDelete(measurement.id)
+                            setDeletingId(null)
+                          }}
+                        >
+                          {isBusy ? "..." : "Excluir"}
+                        </Button>
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-1.5">
+                        {isDraft && onFinalize && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            disabled={isBusy}
+                            onClick={() => onFinalize(measurement.id)}
+                            className="min-h-11 px-3 text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-semibold gap-1"
+                          >
+                            <Check className="h-3.5 w-3.5" strokeWidth={1.75} />
+                            <span>{isBusy ? "..." : "Finalizar"}</span>
+                          </Button>
+                        )}
+
+                        {onOpenDetail && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="icon"
+                            onClick={() => onOpenDetail(measurement)}
+                            className="h-11 w-11 text-muted-foreground hover:text-primary"
+                            aria-label="Resumo Rápido"
+                          >
+                            <Eye className="h-4 w-4" strokeWidth={1.75} />
+                          </Button>
+                        )}
+
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="icon"
+                              className="h-11 w-11 text-muted-foreground hover:text-foreground"
+                              aria-label="Opções da medição"
+                            >
+                              <MoreHorizontal className="h-4 w-4" strokeWidth={1.75} />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end" className="w-52">
+                            <DropdownMenuItem
+                              onClick={() =>
+                                navigate(`/medicoes/${measurement.id}`)
+                              }
+                              className="min-h-10"
+                            >
+                              <FileText
+                                className="h-4 w-4 text-muted-foreground"
+                                strokeWidth={1.75}
+                              />
+                              <span>Visualizar Detalhes</span>
+                            </DropdownMenuItem>
+
+                            {canEdit && (
+                              <DropdownMenuItem
+                                onClick={() => onEdit(measurement.id)}
+                                className="min-h-10"
+                              >
+                                <Pencil
+                                  className="h-4 w-4 text-primary"
+                                  strokeWidth={1.75}
+                                />
+                                <span>Editar</span>
+                              </DropdownMenuItem>
+                            )}
+
+                            {isDraft && onFinalize && (
+                              <DropdownMenuItem
+                                disabled={isBusy}
+                                onClick={() => onFinalize(measurement.id)}
+                                className="min-h-10 text-emerald-700 dark:text-emerald-300 font-medium"
+                              >
+                                <Check className="h-4 w-4" strokeWidth={1.75} />
+                                <span>Finalizar Medição</span>
+                              </DropdownMenuItem>
+                            )}
+
+                            <DropdownMenuItem
+                              disabled={isBusy}
+                              onClick={() => onPrintPdf(measurement.id)}
+                              className="min-h-10"
+                            >
+                              <Printer
+                                className="h-4 w-4 text-sky-600 dark:text-sky-400"
+                                strokeWidth={1.75}
+                              />
+                              <span>Imprimir / PDF</span>
+                            </DropdownMenuItem>
+
+                            {!isMember && (
+                              <DropdownMenuItem
+                                onClick={() => handleCopy(measurement)}
+                                className="min-h-10"
+                              >
+                                {copiedId === measurement.id ? (
+                                  <Check
+                                    className="h-4 w-4 text-emerald-600 dark:text-emerald-400"
+                                    strokeWidth={1.75}
+                                  />
+                                ) : (
+                                  <Copy
+                                    className="h-4 w-4 text-muted-foreground"
+                                    strokeWidth={1.75}
+                                  />
+                                )}
+                                <span>
+                                  {copiedId === measurement.id
+                                    ? "Link Copiado!"
+                                    : "Copiar Link Interno"}
+                                </span>
+                              </DropdownMenuItem>
+                            )}
+
+                            {canDelete && (
+                              <>
+                                <DropdownMenuSeparator />
+                                <DropdownMenuItem
+                                  onClick={() => setDeletingId(measurement.id)}
+                                  className="min-h-10 text-rose-600 dark:text-rose-400"
+                                >
+                                  <Trash2 className="h-4 w-4" strokeWidth={1.75} />
+                                  <span>Excluir</span>
+                                </DropdownMenuItem>
+                              </>
+                            )}
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+
+          {/* Tabela Desktop/Tablet (md:+) */}
+          <div className="hidden md:block rounded-xl border border-border bg-card overflow-hidden shadow-card">
+            <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Medição / Obra</TableHead>
+                <TableHead>Destinatário</TableHead>
+                <TableHead className="w-36">Data / Atualização</TableHead>
+                <TableHead className="text-center w-20">Itens</TableHead>
+                <TableHead className="w-36 text-right">Valor Total</TableHead>
+                <TableHead className="w-36 text-center">Status</TableHead>
+                <TableHead className="w-40 text-center">Ações</TableHead>
               </TableRow>
             </TableHeader>
 
@@ -135,10 +369,7 @@ export function MeasurementTable({
                 )
 
                 return (
-                  <TableRow
-                    key={measurement.id}
-                    className="hover:bg-slate-50/70 transition-colors border-b border-slate-100"
-                  >
+                  <TableRow key={measurement.id}>
                     <TableCell className="py-3.5">
                       <div className="space-y-0.5">
                         <div className="flex items-center gap-1.5 flex-wrap">
@@ -149,20 +380,25 @@ export function MeasurementTable({
                             onClick={() =>
                               navigate(`/medicoes/${measurement.id}`)
                             }
-                            className="font-bold text-slate-900 text-sm hover:text-amber-800 hover:underline transition-colors text-left"
+                            className="font-bold text-foreground text-sm hover:text-primary hover:underline transition-colors text-left"
                             title="Ver detalhes da medição"
                           >
                             {measurement.title}
                           </Button>
+                          {measurement.code && (
+                            <span className="font-mono text-[10px] font-semibold rounded border border-border bg-muted/60 px-1.5 py-0.5 text-muted-foreground">
+                              {measurement.code}
+                            </span>
+                          )}
                           {measurement.isLockedInPayout && (
-                            <span className="inline-flex items-center gap-1 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
-                              <Lock className="h-3 w-3" />
+                            <span className="inline-flex items-center gap-1 rounded border border-border bg-muted px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground">
+                              <Lock className="h-3 w-3" strokeWidth={1.75} />
                               Quitada
                             </span>
                           )}
                         </div>
                         {measurement.projectTitle && (
-                          <p className="text-xs text-slate-500 line-clamp-1">
+                          <p className="text-xs text-muted-foreground line-clamp-1">
                             {measurement.projectTitle}
                           </p>
                         )}
@@ -170,8 +406,11 @@ export function MeasurementTable({
                     </TableCell>
 
                     <TableCell className="py-3.5">
-                      <div className="flex items-center gap-1.5 text-xs text-slate-700">
-                        <Building2 className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                      <div className="flex items-center gap-1.5 text-xs text-foreground/85">
+                        <Building2
+                          className="h-3.5 w-3.5 text-muted-foreground shrink-0"
+                          strokeWidth={1.75}
+                        />
                         <span className="font-medium truncate max-w-[180px]">
                           {measurement.clientName ||
                             measurement.collaboratorName ||
@@ -182,19 +421,22 @@ export function MeasurementTable({
 
                     <TableCell className="py-3.5 whitespace-nowrap">
                       <div className="space-y-0.5">
-                        <span className="text-xs font-medium text-slate-700 block">
+                        <span className="text-xs font-mono font-medium text-foreground block tabular-nums">
                           {formatShortDatePtBr(measurement.date)}
                         </span>
                         {lastActivityTime && (
                           <span
-                            className="inline-flex items-center gap-1 text-[11px] text-slate-400"
+                            className="inline-flex items-center gap-1 text-[11px] font-mono text-muted-foreground tabular-nums"
                             title={
                               measurement.updatedAt
                                 ? "Horário da última alteração"
                                 : "Horário de criação"
                             }
                           >
-                            <Clock className="h-3 w-3 shrink-0" />
+                            <Clock
+                              className="h-3 w-3 shrink-0"
+                              strokeWidth={1.75}
+                            />
                             {lastActivityTime}
                           </span>
                         )}
@@ -202,17 +444,15 @@ export function MeasurementTable({
                     </TableCell>
 
                     <TableCell className="py-3.5 text-center">
-                      <span className="inline-flex items-center justify-center rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700">
+                      <span className="inline-flex items-center justify-center rounded-full border border-border bg-muted px-2.5 py-0.5 text-xs font-semibold text-foreground tabular-nums">
                         {itemsCount}
                       </span>
                     </TableCell>
 
-                    <TableCell className="py-3.5 text-right font-mono">
-                      <div className="flex flex-col items-end">
-                        <span className="font-bold text-slate-900 text-sm">
-                          {formatCurrency(measurement.grandTotal)}
-                        </span>
-                      </div>
+                    <TableCell className="py-3.5 text-right font-mono tabular-nums">
+                      <span className="font-bold text-foreground text-sm">
+                        {formatCurrency(measurement.grandTotal)}
+                      </span>
                     </TableCell>
 
                     <TableCell className="py-3.5 text-center">
@@ -235,7 +475,7 @@ export function MeasurementTable({
                             variant="destructive"
                             size="sm"
                             disabled={isBusy}
-                            className="h-7 text-xs px-2 bg-rose-600 hover:bg-rose-700"
+                            className="h-7 text-xs px-2"
                             onClick={async () => {
                               await onDelete(measurement.id)
                               setDeletingId(null)
@@ -254,7 +494,7 @@ export function MeasurementTable({
                               className="h-7 text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-semibold gap-1 px-2.5 shadow-2xs"
                               title="Finalizar e enviar medição para conferência"
                             >
-                              <Check className="h-3.5 w-3.5" />
+                              <Check className="h-3.5 w-3.5" strokeWidth={1.75} />
                               <span>{isBusy ? "..." : "Finalizar"}</span>
                             </Button>
                           )}
@@ -265,11 +505,11 @@ export function MeasurementTable({
                               variant="ghost"
                               size="icon"
                               onClick={() => onOpenDetail(measurement)}
-                              className="h-8 w-8 text-slate-500 hover:text-amber-700 hover:bg-amber-50"
+                              className="h-8 w-8 text-muted-foreground hover:text-primary hover:bg-primary/10"
                               title="Resumo Rápido"
                               aria-label="Resumo Rápido"
                             >
-                              <Eye className="h-4 w-4" />
+                              <Eye className="h-4 w-4" strokeWidth={1.75} />
                             </Button>
                           )}
 
@@ -278,10 +518,13 @@ export function MeasurementTable({
                               <Button
                                 variant="ghost"
                                 size="icon"
-                                className="h-8 w-8 text-slate-500 hover:text-slate-900 hover:bg-slate-100"
+                                className="h-8 w-8 text-muted-foreground hover:text-foreground"
                                 title="Opções da medição"
                               >
-                                <MoreHorizontal className="h-4 w-4" />
+                                <MoreHorizontal
+                                  className="h-4 w-4"
+                                  strokeWidth={1.75}
+                                />
                               </Button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end" className="w-48">
@@ -290,7 +533,10 @@ export function MeasurementTable({
                                   navigate(`/medicoes/${measurement.id}`)
                                 }
                               >
-                                <FileText className="h-4 w-4 text-slate-500" />
+                                <FileText
+                                  className="h-4 w-4 text-muted-foreground"
+                                  strokeWidth={1.75}
+                                />
                                 <span>Visualizar Detalhes</span>
                               </DropdownMenuItem>
 
@@ -298,7 +544,10 @@ export function MeasurementTable({
                                 <DropdownMenuItem
                                   onClick={() => onEdit(measurement.id)}
                                 >
-                                  <Pencil className="h-4 w-4 text-amber-500" />
+                                  <Pencil
+                                    className="h-4 w-4 text-primary"
+                                    strokeWidth={1.75}
+                                  />
                                   <span>Editar</span>
                                 </DropdownMenuItem>
                               )}
@@ -307,9 +556,9 @@ export function MeasurementTable({
                                 <DropdownMenuItem
                                   disabled={isBusy}
                                   onClick={() => onFinalize(measurement.id)}
-                                  className="text-emerald-700 focus:text-emerald-800 focus:bg-emerald-50 font-medium"
+                                  className="text-emerald-700 dark:text-emerald-300 font-medium"
                                 >
-                                  <Check className="h-4 w-4 text-emerald-600" />
+                                  <Check className="h-4 w-4" strokeWidth={1.75} />
                                   <span>Finalizar Medição</span>
                                 </DropdownMenuItem>
                               )}
@@ -318,7 +567,10 @@ export function MeasurementTable({
                                 disabled={isBusy}
                                 onClick={() => onPrintPdf(measurement.id)}
                               >
-                                <Printer className="h-4 w-4 text-blue-500" />
+                                <Printer
+                                  className="h-4 w-4 text-sky-600 dark:text-sky-400"
+                                  strokeWidth={1.75}
+                                />
                                 <span>Imprimir / PDF</span>
                               </DropdownMenuItem>
 
@@ -327,9 +579,15 @@ export function MeasurementTable({
                                   onClick={() => handleCopy(measurement)}
                                 >
                                   {copiedId === measurement.id ? (
-                                    <Check className="h-4 w-4 text-emerald-600" />
+                                    <Check
+                                      className="h-4 w-4 text-emerald-600 dark:text-emerald-400"
+                                      strokeWidth={1.75}
+                                    />
                                   ) : (
-                                    <Copy className="h-4 w-4 text-slate-500" />
+                                    <Copy
+                                      className="h-4 w-4 text-muted-foreground"
+                                      strokeWidth={1.75}
+                                    />
                                   )}
                                   <span>
                                     {copiedId === measurement.id
@@ -346,9 +604,9 @@ export function MeasurementTable({
                                     onClick={() =>
                                       setDeletingId(measurement.id)
                                     }
-                                    className="text-rose-600 focus:text-rose-700 focus:bg-rose-50"
+                                    className="text-rose-600 dark:text-rose-400"
                                   >
-                                    <Trash2 className="h-4 w-4 text-rose-500" />
+                                    <Trash2 className="h-4 w-4" strokeWidth={1.75} />
                                     <span>Excluir</span>
                                   </DropdownMenuItem>
                                 </>
@@ -363,7 +621,8 @@ export function MeasurementTable({
               })}
             </TableBody>
           </Table>
-        </div>
+          </div>
+        </>
       )}
     />
   )

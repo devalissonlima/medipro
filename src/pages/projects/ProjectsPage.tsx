@@ -15,10 +15,13 @@ import {
   TrendingUp,
   X,
 } from "lucide-react"
+import { EmptyState } from "@/components/shared/EmptyState"
+import { KpiCard } from "@/components/shared/KpiCard"
+import { MobileFab } from "@/components/shared/MobileFab"
 import { PageContainer } from "@/components/shared/PageContainer"
 import { PageHeader } from "@/components/shared/PageHeader"
+import { StatusBadge } from "@/components/shared/StatusBadge"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent } from "@/components/ui/card"
 import {
   Dialog,
   DialogContent,
@@ -267,9 +270,9 @@ export function ProjectsPage() {
                   type="button"
                   variant="outline"
                   onClick={openNewFolderModal}
-                  className="h-9 gap-2 border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  className="h-10 gap-2 text-xs font-semibold px-3.5"
                 >
-                  <FolderPlus className="h-4 w-4 text-amber-600" />
+                  <FolderPlus className="h-4 w-4 text-primary" strokeWidth={1.75} />
                   <span>Nova Pasta</span>
                 </Button>
               )}
@@ -277,9 +280,9 @@ export function ProjectsPage() {
                 <Button
                   type="button"
                   onClick={() => navigate("/projetos/novo")}
-                  className="h-9 gap-2 bg-slate-900 text-xs font-semibold text-white hover:bg-slate-800 shadow-xs"
+                  className="hidden md:inline-flex h-10 gap-2 text-xs px-4"
                 >
-                  <Plus className="h-4 w-4 text-amber-400" />
+                  <Plus className="h-4 w-4" strokeWidth={1.75} />
                   <span>Novo Projeto / Obra</span>
                 </Button>
               )}
@@ -289,79 +292,46 @@ export function ProjectsPage() {
       />
 
       <div
-        className={`grid grid-cols-1 gap-4 ${
-          canViewCommercial ? "sm:grid-cols-3" : "sm:grid-cols-2"
+        className={`grid grid-cols-2 gap-2.5 md:gap-4 ${
+          canViewCommercial ? "md:grid-cols-3" : "md:grid-cols-2"
         }`}
       >
-        <Card className="border-slate-200/90 bg-white shadow-2xs">
-          <CardContent className="p-4 flex items-center justify-between">
-            <div className="space-y-1">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                Projetos Ativos
-              </span>
-              {isLoading ? (
-                <Skeleton className="h-7 w-12" />
-              ) : (
-                <p className="text-2xl font-black text-slate-900 font-mono">
-                  {statusCounts.active}
-                </p>
-              )}
-              <span className="text-[11px] text-slate-500 block">
-                {statusCounts.all} no total
-              </span>
-            </div>
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-500/10 text-amber-600">
-              <Building2 className="h-5 w-5" />
-            </div>
-          </CardContent>
-        </Card>
+        <KpiCard
+          loading={isLoading}
+          label="Projetos Ativos"
+          value={<span className="font-mono">{statusCounts.active}</span>}
+          subtitle={`${statusCounts.all} no total`}
+          icon={Building2}
+          tone="primary"
+        />
 
-        <Card className="border-slate-200/90 bg-white shadow-2xs">
-          <CardContent className="p-4 flex items-center justify-between">
-            <div className="space-y-1">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                Em Planejamento / Pausados
-              </span>
-              {isLoading ? (
-                <Skeleton className="h-7 w-12" />
-              ) : (
-                <p className="text-2xl font-black text-slate-900 font-mono">
-                  {statusCounts.planning + statusCounts.paused}
-                </p>
-              )}
-              <span className="text-[11px] text-slate-500 block">
-                {statusCounts.completed} concluídos
-              </span>
-            </div>
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-500/10 text-blue-600">
-              <Layers className="h-5 w-5" />
-            </div>
-          </CardContent>
-        </Card>
+        <KpiCard
+          loading={isLoading}
+          label="Planejamento / Pausados"
+          value={
+            <span className="font-mono">
+              {statusCounts.planning + statusCounts.paused}
+            </span>
+          }
+          subtitle={`${statusCounts.completed} concluídos`}
+          icon={Layers}
+          tone="info"
+        />
 
         {canViewCommercial && (
-          <Card className="border-slate-200/90 bg-white shadow-2xs">
-            <CardContent className="p-4 flex items-center justify-between">
-              <div className="space-y-1">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                  Volume Contratado
-                </span>
-                {isLoading ? (
-                  <Skeleton className="h-7 w-28" />
-                ) : (
-                  <p className="text-2xl font-black text-slate-900 font-mono">
-                    {formatCurrency(totalBudgetVolume)}
-                  </p>
-                )}
-                <span className="text-[11px] text-emerald-700 font-medium block">
-                  Escopo total das obras
-                </span>
-              </div>
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-600">
-                <TrendingUp className="h-5 w-5" />
-              </div>
-            </CardContent>
-          </Card>
+          <KpiCard
+            loading={isLoading}
+            label="Volume Contratado"
+            value={
+              <span className="font-mono text-emerald-700 dark:text-emerald-300">
+                {formatCurrency(totalBudgetVolume)}
+              </span>
+            }
+            subtitle="Escopo total das obras"
+            icon={TrendingUp}
+            tone="success"
+            className="col-span-2 md:col-span-1"
+          />
         )}
       </div>
 
@@ -386,9 +356,11 @@ export function ProjectsPage() {
                   <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">
                     {proj.code}
                   </span>
-                  <span className="text-[10px] font-semibold text-slate-500">
-                    {PROJECT_STATUS_CONFIG[proj.status]?.label || proj.status}
-                  </span>
+                  <StatusBadge
+                    status={proj.status}
+                    label={PROJECT_STATUS_CONFIG[proj.status]?.label || proj.status}
+                    size="sm"
+                  />
                 </div>
                 <span className="text-xs font-bold text-slate-900 group-hover:text-amber-800 line-clamp-1 w-full">
                   {proj.title}
@@ -568,8 +540,8 @@ export function ProjectsPage() {
           )
         })()}
 
-        <div className="flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between bg-white p-3.5 rounded-xl border border-slate-200/90 shadow-2xs">
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0">
+        <div className="flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between bg-card p-3.5 rounded-xl border border-border shadow-2xs">
+          <div className="flex items-center gap-1.5 overflow-x-auto flex-nowrap pb-1 md:pb-0 scrollbar-none">
             {statusTabs.map((tab) => {
               const isSelected = statusFilter === tab.value
               return (
@@ -579,18 +551,18 @@ export function ProjectsPage() {
                   variant="unstyled"
                   size="auto"
                   onClick={() => setStatusFilter(tab.value)}
-                  className={`shrink-0 inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  className={`shrink-0 min-h-11 md:min-h-0 inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 md:px-3 md:py-1 text-xs transition-all ${
                     isSelected
-                      ? "bg-slate-900 text-white shadow-xs"
-                      : "bg-slate-100/80 text-slate-600 hover:bg-slate-200/70"
+                      ? "bg-primary text-primary-foreground font-semibold shadow-2xs"
+                      : "bg-muted/70 text-muted-foreground font-medium hover:bg-muted hover:text-foreground"
                   }`}
                 >
                   <span>{tab.label}</span>
                   <span
-                    className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold ${
+                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
                       isSelected
-                        ? "bg-slate-800 text-amber-400"
-                        : "bg-white text-slate-600 border border-slate-200"
+                        ? "bg-black/15 text-primary-foreground dark:bg-black/25"
+                        : "bg-card text-foreground border border-border"
                     }`}
                   >
                     {statusCounts[tab.value] || 0}
@@ -601,13 +573,16 @@ export function ProjectsPage() {
           </div>
 
           <div className="relative w-full md:w-72">
-            <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400 pointer-events-none" />
+            <Search
+              className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none"
+              strokeWidth={1.75}
+            />
             <Input
               type="text"
               placeholder="Buscar projeto, código, cliente..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-8 pr-7 h-8 text-xs bg-slate-50/50 focus:bg-white"
+              className="pl-8 pr-7 h-9 text-xs"
             />
             {searchQuery && (
               <Button
@@ -615,10 +590,10 @@ export function ProjectsPage() {
                 variant="unstyled"
                 size="auto"
                 onClick={() => setSearchQuery("")}
-                className="absolute right-2 top-2 text-slate-400 hover:text-slate-600"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                 aria-label="Limpar busca"
               >
-                <X className="h-3.5 w-3.5" />
+                <X className="h-3.5 w-3.5" strokeWidth={1.75} />
               </Button>
             )}
           </div>
@@ -631,26 +606,33 @@ export function ProjectsPage() {
             ))}
           </div>
         ) : filteredProjects.length === 0 ? (
-          <Card className="border-dashed border-slate-300 bg-slate-50/70">
-            <CardContent className="py-16 text-center space-y-3">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-200/70 text-slate-500">
-                <Building2 className="h-6 w-6" />
-              </div>
-              <div className="space-y-1">
-                <h3 className="text-sm font-bold text-slate-900">
-                  {visibleProjects.length === 0
-                    ? "Nenhum projeto cadastrado ainda"
-                    : "Nenhum projeto encontrado com os filtros aplicados"}
-                </h3>
-                <p className="text-xs text-slate-500 max-w-md mx-auto">
-                  {visibleProjects.length === 0
-                    ? canManageProjects
-                      ? "Crie sua primeira obra manualmente ou converta um orçamento aprovado em projeto."
-                      : "Você ainda não está vinculado a nenhum projeto ativo."
-                    : "Tente limpar a busca ou selecionar outro status de execução."}
-                </p>
-              </div>
-              {searchQuery || statusFilter !== "all" || selectedFolderId ? (
+          <EmptyState
+            icon={Building2}
+            title={
+              visibleProjects.length === 0
+                ? "Nenhum projeto cadastrado ainda"
+                : "Nenhum projeto encontrado com os filtros aplicados"
+            }
+            description={
+              visibleProjects.length === 0
+                ? canManageProjects
+                  ? "Crie sua primeira obra manualmente ou converta um orçamento aprovado em projeto."
+                  : "Você ainda não está vinculado a nenhum projeto ativo."
+                : "Tente limpar a busca ou selecionar outro status de execução."
+            }
+            actionLabel={
+              visibleProjects.length === 0 && canManageProjects
+                ? "Novo Projeto / Obra"
+                : undefined
+            }
+            actionIcon={Plus}
+            onAction={
+              visibleProjects.length === 0 && canManageProjects
+                ? () => navigate("/projetos/novo")
+                : undefined
+            }
+            secondaryAction={
+              searchQuery || statusFilter !== "all" || selectedFolderId ? (
                 <Button
                   type="button"
                   variant="outline"
@@ -660,25 +642,12 @@ export function ProjectsPage() {
                     setStatusFilter("all")
                     if (selectedFolderId) openFolderRoute(null)
                   }}
-                  className="text-xs"
                 >
                   Limpar Filtros
                 </Button>
-              ) : (
-                canManageProjects && (
-                  <Button
-                    type="button"
-                    size="sm"
-                    onClick={() => navigate("/projetos/novo")}
-                    className="gap-1.5 text-xs bg-slate-900 text-white hover:bg-slate-800"
-                  >
-                    <Plus className="h-3.5 w-3.5 text-amber-400" />
-                    Criar Novo Projeto
-                  </Button>
-                )
-              )}
-            </CardContent>
-          </Card>
+              ) : undefined
+            }
+          />
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {filteredProjects.map((project) => (
@@ -819,7 +788,7 @@ export function ProjectsPage() {
               <Button
                 type="submit"
                 disabled={isMutatingFolder}
-                className="bg-slate-900 text-white hover:bg-slate-800 text-xs"
+                className="text-xs h-9 px-4"
               >
                 {isMutatingFolder
                   ? "Salvando..."
@@ -923,13 +892,21 @@ export function ProjectsPage() {
               type="button"
               disabled={isMovingProject}
               onClick={handleConfirmMove}
-              className="bg-slate-900 text-white hover:bg-slate-800 text-xs"
+              className="text-xs h-9 px-4"
             >
               {isMovingProject ? "Movendo..." : "Confirmar"}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {canManageProjects && (
+        <MobileFab
+          label="Novo Projeto"
+          icon={Plus}
+          onClick={() => navigate("/projetos/novo")}
+        />
+      )}
     </PageContainer>
   )
 }

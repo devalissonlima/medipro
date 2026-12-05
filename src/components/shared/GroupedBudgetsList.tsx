@@ -56,25 +56,28 @@ export function GroupedBudgetsList<T extends DateGroupableBudget>({
               size="auto"
               onClick={() => toggleGroup(group.id)}
               aria-expanded={!isCollapsed}
-              className="flex w-full items-center justify-between rounded-xl border border-slate-200/80 bg-slate-100/80 px-3.5 py-2.5 text-left transition-colors hover:bg-slate-200/60 hover:border-slate-300 group"
+              className="flex w-full items-center justify-between rounded-xl border border-border bg-muted/60 px-3.5 py-2.5 text-left transition-colors hover:bg-muted hover:border-primary/30 group"
             >
               <div className="flex items-center gap-2">
-                <span className="flex h-6 w-6 items-center justify-center rounded-md bg-white text-slate-600 shadow-2xs border border-slate-200/80 group-hover:text-slate-900 transition-colors">
+                <span className="flex h-6 w-6 items-center justify-center rounded-md bg-card text-muted-foreground shadow-2xs border border-border group-hover:text-foreground transition-colors">
                   {isCollapsed ? (
-                    <ChevronRight className="h-4 w-4" />
+                    <ChevronRight className="h-4 w-4" strokeWidth={1.75} />
                   ) : (
-                    <ChevronDown className="h-4 w-4" />
+                    <ChevronDown className="h-4 w-4" strokeWidth={1.75} />
                   )}
                 </span>
-                <CalendarDays className="h-3.5 w-3.5 text-amber-600 shrink-0" />
-                <span className="text-xs sm:text-sm font-bold text-slate-900 tracking-tight">
+                <CalendarDays
+                  className="h-3.5 w-3.5 text-primary shrink-0"
+                  strokeWidth={1.75}
+                />
+                <span className="font-display text-xs sm:text-sm font-bold text-foreground tracking-tight">
                   {group.label}
                 </span>
               </div>
 
               <Badge
                 variant="outline"
-                className="bg-white text-slate-600 border-slate-200/90 text-[11px] font-semibold px-2.5 py-0.5 shadow-2xs"
+                className="bg-card text-muted-foreground border-border text-[11px] font-semibold px-2.5 py-0.5 shadow-2xs tabular-nums"
               >
                 {count} {count === 1 ? "orçamento" : "orçamentos"}
               </Badge>

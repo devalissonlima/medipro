@@ -4,12 +4,12 @@ import {
   ArrowRight,
   Building2,
   CheckCircle2,
-  HardHat,
   LogOut,
   RefreshCw,
   ShieldCheck,
   UserCheck,
 } from "lucide-react"
+import { BrandLogo } from "@/components/shared/BrandLogo"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
@@ -91,11 +91,12 @@ export function WorkspaceSelectorPage() {
       <div className="absolute inset-0 bg-[linear-gradient(to_right,#1e293b_1px,transparent_1px),linear-gradient(to_bottom,#1e293b_1px,transparent_1px)] bg-[size:4rem_4rem] opacity-15 pointer-events-none" />
 
       <div className="relative z-10 w-full max-w-3xl space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-slate-900/90 border border-slate-800 rounded-2xl p-5 shadow-xl">
+        <div
+          data-sidebar="true"
+          className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-sidebar/95 border border-sidebar-border rounded-2xl p-5 shadow-xl"
+        >
           <div className="flex items-center gap-3.5">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-500 text-slate-950 font-bold shadow-md shadow-amber-500/20">
-              <HardHat className="h-6 w-6" />
-            </div>
+            <BrandLogo collapsed size="md" tone="light-on-dark" />
             <div>
               <h1 className="text-lg sm:text-xl font-bold text-white tracking-tight">
                 Selecione seu Workspace
@@ -176,7 +177,7 @@ export function WorkspaceSelectorPage() {
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {workspaces.map((ws) => {
-              const displayName = ws.companyName || ws.name
+              const displayName = ws.name || ws.companyName || "Workspace"
               const isCurrent = activeTenantId === ws.tenantId
               const isSelectingThis = selectingId === ws.tenantId
               const isDisabled = ws.status !== "active" || Boolean(selectingId)
@@ -217,6 +218,11 @@ export function WorkspaceSelectorPage() {
                             <p className="text-[11px] text-slate-400 truncate">
                               @{ws.slug}
                             </p>
+                            {ws.companyName && ws.companyName !== displayName && (
+                              <p className="text-[11px] text-slate-400 truncate">
+                                Comercial: {ws.companyName}
+                              </p>
+                            )}
                           </div>
                         </div>
 

@@ -2,29 +2,24 @@ import * as React from "react"
 import { useNavigate, useParams } from "react-router-dom"
 import {
   AlertCircle,
+  AlertTriangle,
   ArrowLeft,
   ArrowRight,
-  Building2,
   CheckCircle2,
   Eye,
   EyeOff,
-  HardHat,
   KeyRound,
+  Loader2,
   Lock,
   Mail,
   RefreshCw,
   ShieldCheck,
   User,
+  Zap,
 } from "lucide-react"
+import { BrandLogo } from "@/components/shared/BrandLogo"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useToast } from "@/components/ui/use-toast"
@@ -38,9 +33,12 @@ import {
   useAcceptInvitation,
   usePublicInvitation,
 } from "@/hooks/api/useTenancy"
+import { useMediaQuery } from "@/hooks/useMediaQuery"
 import { ApiError, getApiErrorMessage } from "@/lib/fetchApi"
 import { useAuthStore } from "@/stores/authStore"
 import { useNavigationHistoryStore } from "@/stores/navigationHistoryStore"
+import { InviteShowcaseCanvas } from "./components/InviteShowcaseCanvas"
+import { InviteWorkspaceCard } from "./components/InviteWorkspaceCard"
 
 type InviteFlowMode = "register" | "login"
 
@@ -50,10 +48,47 @@ function formatCountdown(totalSeconds: number): string {
   return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`
 }
 
+interface PasswordVisibilityButtonProps {
+  visible: boolean
+  onToggle: () => void
+  disabled?: boolean
+}
+
+function PasswordVisibilityButton({
+  visible,
+  onToggle,
+  disabled,
+}: PasswordVisibilityButtonProps) {
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon"
+      disabled={disabled}
+      onClick={onToggle}
+      aria-label={visible ? "Ocultar senha" : "Mostrar senha"}
+      aria-pressed={visible}
+      className="absolute right-1 top-1/2 -translate-y-1/2 min-h-11 min-w-11 h-11 w-11 md:min-h-9 md:min-w-9 md:h-9 md:w-9 text-muted-foreground hover:text-foreground"
+      tabIndex={-1}
+    >
+      {visible ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+    </Button>
+  )
+}
+
+function StickyMobileAction({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="sticky bottom-0 z-20 md:static bg-card/95 backdrop-blur-md md:bg-transparent pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] md:pt-1 md:pb-0 -mx-5 px-5 sm:-mx-8 sm:px-8 md:mx-0 md:px-0 border-t border-border/50 md:border-0">
+      {children}
+    </div>
+  )
+}
+
 export function InviteAcceptPage() {
   const { token = "" } = useParams<{ token: string }>()
   const navigate = useNavigate()
   const { toast } = useToast()
+  const isDesktopOrTablet = useMediaQuery("(min-width: 768px)")
 
   const {
     isAuthenticated,
@@ -299,135 +334,154 @@ export function InviteAcceptPage() {
   }
 
   return (
-    <div className="min-h-screen w-full bg-slate-50 flex flex-col items-center justify-center p-4 sm:p-6">
-      <div className="w-full max-w-lg space-y-4">
-        <div className="flex items-center justify-center gap-2.5 text-slate-900">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-500 text-slate-950 shadow-sm">
-            <HardHat className="h-5 w-5" />
-          </div>
-          <span className="text-xl font-extrabold tracking-tight">MediPro</span>
-        </div>
+    <div className="min-h-[100dvh] w-full flex bg-card text-foreground overflow-x-clip">
+      {/* Coluna Esquerda — App Onboarding (Mobile) / Painel de Convite (Tablet & Desktop) */}
+      <main className="w-full md:w-[460px] lg:w-[500px] shrink-0 flex flex-col justify-between bg-card md:border-r md:border-border/60 md:shadow-[12px_0_40px_-16px_rgba(15,23,42,0.14)] dark:md:shadow-[12px_0_40px_-16px_rgba(0,0,0,0.5)] relative z-10">
+        {/* Header compacto com safe-area */}
+        <header className="px-5 sm:px-8 md:px-10 pt-[calc(1.25rem+env(safe-area-inset-top))] pb-3 md:pt-9 md:pb-4 flex items-center justify-between gap-3">
+          <BrandLogo size="md" tone="adaptive" />
+          <Badge
+            variant="outline"
+            className="md:hidden text-[11px] font-medium bg-muted/60 text-muted-foreground border-border/70"
+          >
+            Convite de Equipe
+          </Badge>
+        </header>
 
-        {isLoadingInvitation ? (
-          <Card className="border-slate-200 bg-white shadow-xl shadow-slate-200/50">
-            <CardHeader className="space-y-2">
-              <Skeleton className="h-6 w-48 mx-auto" />
-              <Skeleton className="h-4 w-64 mx-auto" />
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <Skeleton className="h-20 w-full rounded-xl" />
-              <Skeleton className="h-10 w-full rounded-lg" />
-              <Skeleton className="h-10 w-full rounded-lg" />
-            </CardContent>
-          </Card>
-        ) : invitationError || !invitation ? (
-          <Card className="border-rose-200 bg-white shadow-xl shadow-slate-200/50">
-            <CardHeader className="text-center space-y-2">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-rose-50 text-rose-600 border border-rose-200">
-                <AlertCircle className="h-6 w-6" />
+        {/* Área central do fluxo */}
+        <div className="flex-1 flex flex-col justify-center w-full max-w-[420px] mx-auto px-5 sm:px-8 md:px-10 py-3 md:py-5">
+          {isLoadingInvitation ? (
+            <div
+              aria-busy="true"
+              aria-label="Validando link de convite"
+              className="space-y-5"
+            >
+              <div className="space-y-2">
+                <Skeleton className="h-7 w-52" />
+                <Skeleton className="h-4 w-72 max-w-full" />
               </div>
-              <CardTitle className="text-xl font-bold text-slate-900">
-                Convite indisponível
-              </CardTitle>
-              <CardDescription className="text-sm text-slate-600">
-                {invitationError
-                  ? getApiErrorMessage(invitationError)
-                  : "Não foi possível validar o link de convite."}
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="flex justify-center pt-1 pb-6">
+              <Skeleton className="h-28 w-full rounded-2xl" />
+              <div className="space-y-3">
+                <Skeleton className="h-12 w-full rounded-lg" />
+                <Skeleton className="h-12 w-full rounded-lg" />
+                <Skeleton className="h-12 w-full rounded-lg" />
+              </div>
+            </div>
+          ) : invitationError || !invitation ? (
+            <div className="rounded-2xl border border-rose-500/30 bg-rose-500/5 p-6 text-center space-y-5">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/25">
+                <AlertCircle className="h-7 w-7" strokeWidth={1.75} />
+              </div>
+
+              <div className="space-y-2">
+                <h1 className="font-display text-xl font-bold text-foreground">
+                  Convite indisponível
+                </h1>
+                <p className="text-sm text-muted-foreground leading-relaxed">
+                  {invitationError
+                    ? getApiErrorMessage(invitationError)
+                    : "Não foi possível validar o link de convite."}
+                </p>
+                <p className="text-xs text-muted-foreground/80">
+                  Peça ao gestor do workspace que envie um novo convite ou acesse com sua conta existente.
+                </p>
+              </div>
+
               <Button
                 type="button"
                 onClick={() => navigate("/login")}
-                className="bg-slate-900 hover:bg-slate-800 text-white gap-2"
+                className="w-full min-h-12 h-12 font-semibold text-base md:text-sm gap-2"
               >
                 <span>Ir para o Login</span>
                 <ArrowRight className="h-4 w-4" />
               </Button>
-            </CardContent>
-          </Card>
-        ) : (
-          <Card className="border-slate-200 bg-white shadow-xl shadow-slate-200/50">
-            <CardHeader className="space-y-3 pb-4 border-b border-slate-100">
-              <div className="flex items-center justify-between gap-2 flex-wrap">
-                <Badge
-                  variant="outline"
-                  className="bg-amber-50 text-amber-800 border-amber-200 gap-1.5 font-semibold"
-                >
-                  <Building2 className="h-3.5 w-3.5" />
-                  {invitation.companyName}
-                </Badge>
-                <Badge
-                  variant="outline"
-                  className="bg-blue-50 text-blue-700 border-blue-200 font-semibold"
-                >
-                  {invitation.roleLabel}
-                </Badge>
-              </div>
-              <div>
-                <CardTitle className="text-xl font-bold text-slate-900">
+            </div>
+          ) : (
+            <div className="space-y-5">
+              {/* Cabeçalho Contextual */}
+              <div className="space-y-1">
+                <h1 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-foreground">
                   {mfaChallengeToken
                     ? "Verificação em 2 Etapas"
-                    : "Convite para Equipe"}
-                </CardTitle>
-                <CardDescription className="text-xs sm:text-sm text-slate-500 mt-1">
+                    : "Você foi convidado para colaborar"}
+                </h1>
+                <p className="text-sm text-muted-foreground leading-relaxed">
                   {mfaChallengeToken
-                    ? `Digite o código enviado para ${invitation.invitedEmail}.`
-                    : `Você foi convidado(a) para integrar o workspace de ${invitation.companyName}.`}
-                </CardDescription>
+                    ? `Digite o código de verificação enviado para ${invitation.invitedEmail}.`
+                    : "Confirme suas credenciais abaixo para ingressar no workspace."}
+                </p>
               </div>
-            </CardHeader>
 
-            <CardContent className="pt-5 space-y-4">
+              {/* Cartão de Credencial do Workspace */}
+              <InviteWorkspaceCard invitation={invitation} />
+
+              {/* Banners de feedback */}
               {infoMessage && (
-                <div className="flex items-start gap-2.5 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800">
-                  <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 mt-0.5" />
+                <div className="flex items-start gap-2.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-700 dark:text-emerald-300">
+                  <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400 mt-0.5" />
                   <span>{infoMessage}</span>
                 </div>
               )}
 
               {errorMessage && (
-                <div className="flex items-start gap-2.5 rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
-                  <AlertCircle className="h-4 w-4 shrink-0 text-rose-600 mt-0.5" />
+                <div className="flex items-start gap-2.5 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-700 dark:text-rose-300">
+                  <AlertCircle className="h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400 mt-0.5" />
                   <span>{errorMessage}</span>
                 </div>
               )}
 
               {isCurrentUserMatchingInvite && !mfaChallengeToken ? (
-                <div className="space-y-4">
-                  <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 text-xs text-emerald-900 space-y-1">
-                    <p className="font-bold">Sessão ativa identificada</p>
-                    <p>
-                      Você já está conectado como{" "}
-                      <strong>{authProfile?.email}</strong>. Clique abaixo para
-                      vincular sua conta à empresa{" "}
-                      <strong>{invitation.companyName}</strong>.
-                    </p>
+                <div className="space-y-5">
+                  <div className="flex items-start gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3.5 text-xs text-emerald-800 dark:text-emerald-200 leading-relaxed">
+                    <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400 mt-0.5" />
+                    <div className="space-y-1">
+                      <p className="font-semibold text-foreground">
+                        Sessão ativa identificada
+                      </p>
+                      <p>
+                        Você já está conectado como{" "}
+                        <strong className="text-foreground">
+                          {authProfile?.email}
+                        </strong>
+                        . Confirme em 1 clique para ingressar na equipe{" "}
+                        <strong className="text-foreground">
+                          {invitation.companyName}
+                        </strong>
+                        .
+                      </p>
+                    </div>
                   </div>
 
-                  <Button
-                    type="button"
-                    disabled={isBusy}
-                    onClick={handleAcceptWithCurrentSession}
-                    className="w-full h-10 bg-slate-900 hover:bg-slate-800 text-white font-semibold gap-2"
-                  >
-                    {isBusy ? (
-                      <span>Aceitando convite...</span>
-                    ) : (
-                      <>
-                        <span>Aceitar convite e acessar workspace</span>
-                        <ArrowRight className="h-4 w-4" />
-                      </>
-                    )}
-                  </Button>
+                  <StickyMobileAction>
+                    <Button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={handleAcceptWithCurrentSession}
+                      className="w-full min-h-12 h-12 font-semibold text-base md:text-sm gap-2 shadow-sm"
+                    >
+                      {isBusy ? (
+                        <>
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                          <span>Preparando seu workspace...</span>
+                        </>
+                      ) : (
+                        <>
+                          <span>Aceitar convite e acessar workspace</span>
+                          <ArrowRight className="h-4 w-4" />
+                        </>
+                      )}
+                    </Button>
+                  </StickyMobileAction>
                 </div>
               ) : mfaChallengeToken ? (
                 <form onSubmit={handleMfaSubmit} className="space-y-4">
-                  <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
+                  <div className="flex items-center justify-between rounded-xl border border-border bg-muted/50 px-3.5 py-2.5 text-xs text-muted-foreground">
                     <span>Validade do código</span>
                     <span
-                      className={`font-mono font-bold ${
-                        mfaExpiresIn > 30 ? "text-slate-800" : "text-rose-600"
+                      className={`font-mono font-bold tabular-nums ${
+                        mfaExpiresIn > 30
+                          ? "text-foreground"
+                          : "text-rose-600 dark:text-rose-400"
                       }`}
                     >
                       {formatCountdown(mfaExpiresIn)}
@@ -437,10 +491,10 @@ export function InviteAcceptPage() {
                   <div className="space-y-1.5">
                     <label
                       htmlFor="invite-mfa-code"
-                      className="text-xs font-semibold text-slate-700 flex items-center gap-1.5"
+                      className="text-xs font-semibold text-foreground flex items-center gap-1.5"
                     >
-                      <ShieldCheck className="h-3.5 w-3.5 text-slate-400" />
-                      Código de verificação
+                      <ShieldCheck className="h-3.5 w-3.5 text-primary" />
+                      <span>Código de verificação</span>
                     </label>
                     <Input
                       id="invite-mfa-code"
@@ -451,27 +505,12 @@ export function InviteAcceptPage() {
                       value={mfaCode}
                       onChange={(e) => setMfaCode(e.target.value)}
                       disabled={isBusy}
-                      className="border-slate-300 text-center font-mono text-lg tracking-widest"
+                      className="min-h-12 h-12 text-center font-mono text-base md:text-lg tracking-widest"
                       autoComplete="one-time-code"
                     />
                   </div>
 
-                  <Button
-                    type="submit"
-                    disabled={isBusy || mfaExpiresIn <= 0}
-                    className="w-full h-10 bg-slate-900 hover:bg-slate-800 text-white font-semibold gap-2"
-                  >
-                    {isBusy ? (
-                      <span>Validando e entrando...</span>
-                    ) : (
-                      <>
-                        <span>Verificar e aceitar convite</span>
-                        <ArrowRight className="h-4 w-4" />
-                      </>
-                    )}
-                  </Button>
-
-                  <div className="flex items-center justify-between gap-2 pt-1">
+                  <div className="flex items-center justify-between gap-2">
                     <Button
                       type="button"
                       variant="ghost"
@@ -481,10 +520,10 @@ export function InviteAcceptPage() {
                         setMfaChallengeToken(null)
                         setMfaCode("")
                       }}
-                      className="text-xs text-slate-600 gap-1.5"
+                      className="min-h-11 md:min-h-9 px-3 text-xs text-muted-foreground hover:text-foreground gap-1.5"
                     >
                       <ArrowLeft className="h-3.5 w-3.5" />
-                      Voltar
+                      <span>Voltar</span>
                     </Button>
 
                     <Button
@@ -497,54 +536,92 @@ export function InviteAcceptPage() {
                         resendMfaMutation.isPending ||
                         isBusy
                       }
-                      className="text-xs gap-1.5"
+                      className="min-h-11 md:min-h-9 px-3 text-xs gap-1.5"
                     >
                       <RefreshCw
                         className={`h-3.5 w-3.5 ${
                           resendMfaMutation.isPending ? "animate-spin" : ""
                         }`}
                       />
-                      {resendCooldown > 0
-                        ? `Reenviar (${resendCooldown}s)`
-                        : "Reenviar código"}
+                      <span>
+                        {resendCooldown > 0
+                          ? `Reenviar (${resendCooldown}s)`
+                          : "Reenviar código"}
+                      </span>
                     </Button>
                   </div>
+
+                  <StickyMobileAction>
+                    <Button
+                      type="submit"
+                      disabled={isBusy || mfaExpiresIn <= 0}
+                      className="w-full min-h-12 h-12 font-semibold text-base md:text-sm gap-2 shadow-sm"
+                    >
+                      {isBusy ? (
+                        <>
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                          <span>Validando e preparando workspace...</span>
+                        </>
+                      ) : (
+                        <>
+                          <span>Verificar e aceitar convite</span>
+                          <ArrowRight className="h-4 w-4" />
+                        </>
+                      )}
+                    </Button>
+                  </StickyMobileAction>
                 </form>
               ) : (
-                <>
+                <div className="space-y-4">
                   {isAuthenticated && authProfile?.email && (
-                    <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-                      Você está autenticado como{" "}
-                      <strong>{authProfile.email}</strong>, mas este convite é
-                      exclusivo para <strong>{invitation.invitedEmail}</strong>.
-                      Entre com a conta convidada abaixo.
+                    <div className="flex items-start gap-2.5 rounded-xl border border-amber-500/35 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-200 leading-relaxed">
+                      <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400 mt-0.5" />
+                      <span>
+                        Você está autenticado como{" "}
+                        <strong className="text-foreground">
+                          {authProfile.email}
+                        </strong>
+                        , mas este convite é exclusivo para{" "}
+                        <strong className="text-foreground">
+                          {invitation.invitedEmail}
+                        </strong>
+                        . Entre com a conta convidada abaixo.
+                      </span>
                     </div>
                   )}
 
-                  {/* Seletor de Fluxo */}
-                  <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-slate-100 p-1">
+                  {/* Seletor Nativo de Fluxo */}
+                  <div
+                    role="tablist"
+                    aria-label="Modo de acesso ao convite"
+                    className="grid grid-cols-2 gap-1 rounded-xl bg-muted p-1 border border-border/50"
+                  >
                     <Button
                       type="button"
+                      role="tab"
+                      aria-selected={mode === "register"}
                       variant="unstyled"
                       size="auto"
                       onClick={() => switchMode("register")}
-                      className={`rounded-lg py-2 px-3 text-xs font-bold transition-all ${
+                      className={`min-h-11 rounded-lg py-2 px-3 text-xs sm:text-sm font-semibold transition-all ${
                         mode === "register"
-                          ? "bg-white text-slate-900 shadow-xs ring-1 ring-slate-200"
-                          : "text-slate-600 hover:text-slate-900"
+                          ? "bg-card text-foreground shadow-xs ring-1 ring-border/70"
+                          : "text-muted-foreground hover:text-foreground"
                       }`}
                     >
                       Primeiro acesso
                     </Button>
                     <Button
                       type="button"
+                      role="tab"
+                      aria-selected={mode === "login"}
                       variant="unstyled"
                       size="auto"
                       onClick={() => switchMode("login")}
-                      className={`rounded-lg py-2 px-3 text-xs font-bold transition-all ${
+                      className={`min-h-11 rounded-lg py-2 px-3 text-xs sm:text-sm font-semibold transition-all ${
                         mode === "login"
-                          ? "bg-white text-slate-900 shadow-xs ring-1 ring-slate-200"
-                          : "text-slate-600 hover:text-slate-900"
+                          ? "bg-card text-foreground shadow-xs ring-1 ring-border/70"
+                          : "text-muted-foreground hover:text-foreground"
                       }`}
                     >
                       Já tenho conta
@@ -553,16 +630,21 @@ export function InviteAcceptPage() {
 
                   {/* E-mail bloqueado do convite */}
                   <div className="space-y-1.5">
-                    <label className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
-                      <Mail className="h-3.5 w-3.5 text-slate-400" />
-                      E-mail do convite
+                    <label
+                      htmlFor="invite-email-readonly"
+                      className="text-xs font-semibold text-foreground flex items-center gap-1.5"
+                    >
+                      <Mail className="h-3.5 w-3.5 text-muted-foreground" />
+                      <span>E-mail vinculado ao convite</span>
                     </label>
                     <Input
+                      id="invite-email-readonly"
                       type="email"
                       value={invitation.invitedEmail}
                       disabled
                       readOnly
-                      className="bg-slate-100 text-slate-700 font-medium border-slate-200 cursor-not-allowed"
+                      autoComplete="email"
+                      className="min-h-12 h-12 text-base md:text-sm bg-muted/60 text-muted-foreground font-medium border-border/70 cursor-not-allowed"
                     />
                   </div>
 
@@ -571,10 +653,10 @@ export function InviteAcceptPage() {
                       <div className="space-y-1.5">
                         <label
                           htmlFor="invite-full-name"
-                          className="text-xs font-semibold text-slate-700 flex items-center gap-1.5"
+                          className="text-xs font-semibold text-foreground flex items-center gap-1.5"
                         >
-                          <User className="h-3.5 w-3.5 text-slate-400" />
-                          Nome completo
+                          <User className="h-3.5 w-3.5 text-muted-foreground" />
+                          <span>Nome completo</span>
                         </label>
                         <Input
                           id="invite-full-name"
@@ -584,16 +666,17 @@ export function InviteAcceptPage() {
                           disabled={isBusy}
                           placeholder="Seu nome completo"
                           autoComplete="name"
+                          className="min-h-12 h-12 text-base md:text-sm"
                         />
                       </div>
 
                       <div className="space-y-1.5">
                         <label
                           htmlFor="invite-password"
-                          className="text-xs font-semibold text-slate-700 flex items-center gap-1.5"
+                          className="text-xs font-semibold text-foreground flex items-center gap-1.5"
                         >
-                          <KeyRound className="h-3.5 w-3.5 text-slate-400" />
-                          Crie sua senha (mínimo 8 caracteres)
+                          <KeyRound className="h-3.5 w-3.5 text-muted-foreground" />
+                          <span>Crie sua senha (mínimo 8 caracteres)</span>
                         </label>
                         <div className="relative">
                           <Input
@@ -603,33 +686,24 @@ export function InviteAcceptPage() {
                             onChange={(e) => setPassword(e.target.value)}
                             disabled={isBusy}
                             placeholder="••••••••"
-                            className="pr-10"
+                            className="min-h-12 h-12 text-base md:text-sm pr-12"
                             autoComplete="new-password"
                           />
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            onClick={() => setShowPassword((prev) => !prev)}
-                            className="absolute right-1 top-1/2 -translate-y-1/2 h-8 w-8 text-slate-400 hover:text-slate-600"
-                            tabIndex={-1}
-                          >
-                            {showPassword ? (
-                              <EyeOff className="h-4 w-4" />
-                            ) : (
-                              <Eye className="h-4 w-4" />
-                            )}
-                          </Button>
+                          <PasswordVisibilityButton
+                            visible={showPassword}
+                            disabled={isBusy}
+                            onToggle={() => setShowPassword((prev) => !prev)}
+                          />
                         </div>
                       </div>
 
                       <div className="space-y-1.5">
                         <label
                           htmlFor="invite-confirm-password"
-                          className="text-xs font-semibold text-slate-700 flex items-center gap-1.5"
+                          className="text-xs font-semibold text-foreground flex items-center gap-1.5"
                         >
-                          <Lock className="h-3.5 w-3.5 text-slate-400" />
-                          Confirmar senha
+                          <Lock className="h-3.5 w-3.5 text-muted-foreground" />
+                          <span>Confirmar senha</span>
                         </label>
                         <Input
                           id="invite-confirm-password"
@@ -639,33 +713,39 @@ export function InviteAcceptPage() {
                           disabled={isBusy}
                           placeholder="••••••••"
                           autoComplete="new-password"
+                          className="min-h-12 h-12 text-base md:text-sm"
                         />
                       </div>
 
-                      <Button
-                        type="submit"
-                        disabled={isBusy}
-                        className="w-full h-10 bg-slate-900 hover:bg-slate-800 text-white font-semibold gap-2"
-                      >
-                        {isBusy ? (
-                          <span>Criando conta e ativando acesso...</span>
-                        ) : (
-                          <>
-                            <span>Criar conta e aceitar convite</span>
-                            <ArrowRight className="h-4 w-4" />
-                          </>
-                        )}
-                      </Button>
+                      <StickyMobileAction>
+                        <Button
+                          type="submit"
+                          disabled={isBusy}
+                          className="w-full min-h-12 h-12 font-semibold text-base md:text-sm gap-2 shadow-sm"
+                        >
+                          {isBusy ? (
+                            <>
+                              <Loader2 className="h-4 w-4 animate-spin" />
+                              <span>Preparando seu workspace...</span>
+                            </>
+                          ) : (
+                            <>
+                              <span>Criar conta e aceitar convite</span>
+                              <ArrowRight className="h-4 w-4" />
+                            </>
+                          )}
+                        </Button>
+                      </StickyMobileAction>
                     </form>
                   ) : (
                     <form onSubmit={handleLoginSubmit} className="space-y-4">
                       <div className="space-y-1.5">
                         <label
                           htmlFor="invite-login-password"
-                          className="text-xs font-semibold text-slate-700 flex items-center gap-1.5"
+                          className="text-xs font-semibold text-foreground flex items-center gap-1.5"
                         >
-                          <Lock className="h-3.5 w-3.5 text-slate-400" />
-                          Senha da sua conta
+                          <Lock className="h-3.5 w-3.5 text-muted-foreground" />
+                          <span>Senha da sua conta</span>
                         </label>
                         <div className="relative">
                           <Input
@@ -675,48 +755,74 @@ export function InviteAcceptPage() {
                             onChange={(e) => setPassword(e.target.value)}
                             disabled={isBusy}
                             placeholder="••••••••"
-                            className="pr-10"
+                            className="min-h-12 h-12 text-base md:text-sm pr-12"
                             autoComplete="current-password"
                           />
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            onClick={() => setShowPassword((prev) => !prev)}
-                            className="absolute right-1 top-1/2 -translate-y-1/2 h-8 w-8 text-slate-400 hover:text-slate-600"
-                            tabIndex={-1}
-                          >
-                            {showPassword ? (
-                              <EyeOff className="h-4 w-4" />
-                            ) : (
-                              <Eye className="h-4 w-4" />
-                            )}
-                          </Button>
+                          <PasswordVisibilityButton
+                            visible={showPassword}
+                            disabled={isBusy}
+                            onToggle={() => setShowPassword((prev) => !prev)}
+                          />
                         </div>
                       </div>
 
-                      <Button
-                        type="submit"
-                        disabled={isBusy}
-                        className="w-full h-10 bg-slate-900 hover:bg-slate-800 text-white font-semibold gap-2"
-                      >
-                        {isBusy ? (
-                          <span>Autenticando e aceitando...</span>
-                        ) : (
-                          <>
-                            <span>Entrar e aceitar convite</span>
-                            <ArrowRight className="h-4 w-4" />
-                          </>
-                        )}
-                      </Button>
+                      <StickyMobileAction>
+                        <Button
+                          type="submit"
+                          disabled={isBusy}
+                          className="w-full min-h-12 h-12 font-semibold text-base md:text-sm gap-2 shadow-sm"
+                        >
+                          {isBusy ? (
+                            <>
+                              <Loader2 className="h-4 w-4 animate-spin" />
+                              <span>Entrando no workspace...</span>
+                            </>
+                          ) : (
+                            <>
+                              <span>Entrar e aceitar convite</span>
+                              <ArrowRight className="h-4 w-4" />
+                            </>
+                          )}
+                        </Button>
+                      </StickyMobileAction>
                     </form>
                   )}
-                </>
+                </div>
               )}
-            </CardContent>
-          </Card>
-        )}
-      </div>
+            </div>
+          )}
+        </div>
+
+        {/* Rodapé institucional em Tablet & Desktop */}
+        <footer className="hidden md:block px-10 pb-8 pt-4 border-t border-border/50 space-y-2.5">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-muted-foreground">
+            <span className="inline-flex items-center gap-1.5">
+              <CheckCircle2 className="h-3.5 w-3.5 text-primary shrink-0" />
+              <span>Medições Precisas</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <Zap className="h-3.5 w-3.5 text-primary shrink-0" />
+              <span>Aprovação Ágil</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <ShieldCheck className="h-3.5 w-3.5 text-primary shrink-0" />
+              <span>Dados Seguros</span>
+            </span>
+          </div>
+
+          <p className="text-[11px] text-muted-foreground/80">
+            MediPro SaaS &copy; {new Date().getFullYear()} — Acesso seguro ao workspace da sua equipe
+          </p>
+        </footer>
+      </main>
+
+      {/* Coluna Direita — Palco Vetorial Colaborativo (montado apenas >= 768px) */}
+      {isDesktopOrTablet && (
+        <InviteShowcaseCanvas
+          companyName={invitation?.companyName}
+          roleLabel={invitation?.roleLabel}
+        />
+      )}
     </div>
   )
 }

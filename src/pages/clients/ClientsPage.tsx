@@ -1,4 +1,5 @@
 import { Plus } from "lucide-react"
+import { MobileFab } from "@/components/shared/MobileFab"
 import { PageContainer } from "@/components/shared/PageContainer"
 import { PageHeader } from "@/components/shared/PageHeader"
 import { Button } from "@/components/ui/button"
@@ -51,9 +52,9 @@ export function ClientsPage() {
             <Button
               type="button"
               onClick={openCreateModal}
-              className="gap-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold h-10 px-4 shadow-sm"
+              className="hidden md:inline-flex gap-2 text-xs h-10 px-4"
             >
-              <Plus className="h-4 w-4 text-amber-400" />
+              <Plus className="h-4 w-4" strokeWidth={1.75} />
               <span>Novo Cliente</span>
             </Button>
           ) : undefined
@@ -95,10 +96,10 @@ export function ClientsPage() {
       ) : (
         <div className="space-y-3">
           <div className="flex items-center justify-between px-1">
-            <span className="text-xs font-semibold text-slate-500">
+            <span className="text-xs font-semibold text-muted-foreground tabular-nums">
               Clientes Listados ({clients.length})
             </span>
-            <span className="text-xs text-slate-400">
+            <span className="text-xs text-muted-foreground tabular-nums">
               Total na carteira: {allClients.length}
             </span>
           </div>
@@ -145,6 +146,14 @@ export function ClientsPage() {
         canManage={canManageClients}
         onClose={closeModals}
       />
+
+      {canManageClients && (
+        <MobileFab
+          label="Novo Cliente"
+          icon={Plus}
+          onClick={openCreateModal}
+        />
+      )}
     </PageContainer>
   )
 }

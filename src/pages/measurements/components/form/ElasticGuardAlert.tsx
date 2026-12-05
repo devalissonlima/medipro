@@ -144,7 +144,7 @@ export const ElasticGuardAlert: React.FC<ElasticGuardAlertProps> = ({
                 onChange={(e) =>
                   onUpdateAuditField("exceededReason", e.target.value as ExceededReason)
                 }
-                className="w-full text-xs h-8 bg-white"
+                className="w-full md:text-xs md:h-8 bg-white"
               >
                 {Object.entries(EXCEEDED_REASON_LABELS).map(([val, label]) => (
                   <option key={val} value={val}>
@@ -167,7 +167,7 @@ export const ElasticGuardAlert: React.FC<ElasticGuardAlertProps> = ({
                   onUpdateAuditField("justificationNotes", e.target.value)
                 }
                 placeholder="Ex: Solicitado aditivo em campo pelo encarregado da construtora..."
-                className="text-xs bg-white min-h-[50px]"
+                className="md:text-xs bg-white min-h-[50px]"
               />
             </div>
           </div>
@@ -198,11 +198,11 @@ export const ElasticGuardAlert: React.FC<ElasticGuardAlertProps> = ({
             />
 
             {item.evidencePhotoUrl ? (
-              <div className="relative inline-block rounded-lg overflow-hidden border border-slate-300 shadow-2xs group">
+              <div className="relative block md:inline-block rounded-xl overflow-hidden border border-slate-300 shadow-2xs group">
                 <img
                   src={item.evidencePhotoUrl}
                   alt="Evidência do excedente"
-                  className="h-24 w-36 object-cover"
+                  className="h-32 w-full md:h-24 md:w-36 object-cover"
                 />
                 {!isReadOnly && (
                   <Button
@@ -210,10 +210,10 @@ export const ElasticGuardAlert: React.FC<ElasticGuardAlertProps> = ({
                     variant="unstyled"
                     size="auto"
                     onClick={() => onUpdateAuditField("evidencePhotoUrl", undefined)}
-                    className="absolute top-1 right-1 p-1 rounded-full bg-slate-900/80 text-white hover:bg-rose-600 transition-colors"
+                    className="absolute top-1.5 right-1.5 flex h-9 w-9 md:h-6 md:w-6 items-center justify-center rounded-full bg-slate-900/80 text-white hover:bg-rose-600 transition-colors"
                     title="Remover foto"
                   >
-                    <X className="h-3 w-3" />
+                    <X className="h-3.5 w-3.5 md:h-3 md:w-3" />
                   </Button>
                 )}
               </div>
@@ -224,9 +224,9 @@ export const ElasticGuardAlert: React.FC<ElasticGuardAlertProps> = ({
                 size="sm"
                 onClick={() => fileInputRef.current?.click()}
                 disabled={isReadOnly}
-                className="text-xs h-8 border-dashed border-amber-400 bg-white hover:bg-amber-50 text-amber-900 gap-1.5"
+                className="min-h-11 md:min-h-0 md:h-8 w-full md:w-auto justify-center text-xs border-dashed border-amber-400 bg-white hover:bg-amber-50 text-amber-900 gap-1.5"
               >
-                <Camera className="h-3.5 w-3.5 text-amber-600" />
+                <Camera className="h-4 w-4 md:h-3.5 md:w-3.5 text-amber-600" />
                 <span>Tirar ou Anexar Foto da Obra</span>
               </Button>
             )}

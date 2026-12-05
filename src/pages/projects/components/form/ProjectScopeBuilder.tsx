@@ -186,7 +186,7 @@ export const ProjectScopeBuilder: React.FC<ProjectScopeBuilderProps> = ({
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <span className="flex h-5 w-5 items-center justify-center rounded-full bg-slate-900 text-[10px] font-bold text-white">
+                      <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary text-[10px] font-bold text-primary-foreground tabular-nums">
                         {idx + 1}
                       </span>
                       <Badge
@@ -211,16 +211,16 @@ export const ProjectScopeBuilder: React.FC<ProjectScopeBuilderProps> = ({
                         variant="ghost"
                         size="icon"
                         onClick={() => handleRemoveItem(item.id)}
-                        className="h-7 w-7 text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                        className="h-10 w-10 sm:h-7 sm:w-7 text-slate-400 hover:text-rose-600 hover:bg-rose-50"
                         aria-label="Remover item do escopo"
                       >
-                        <Trash2 className="h-3.5 w-3.5" />
+                        <Trash2 className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                       </Button>
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
-                    <div className="sm:col-span-4 space-y-1">
+                  <div className="grid grid-cols-2 sm:grid-cols-12 gap-2.5">
+                    <div className="col-span-2 sm:col-span-4 space-y-1">
                       <label className="text-[11px] font-semibold text-slate-600 block">
                         Descrição do Item <span className="text-rose-500">*</span>
                       </label>
@@ -232,11 +232,11 @@ export const ProjectScopeBuilder: React.FC<ProjectScopeBuilderProps> = ({
                           })
                         }
                         placeholder="Ex: Pintura acrílica 2 demãos"
-                        className="h-8 text-xs bg-white"
+                        className="md:h-8 md:text-xs bg-white"
                       />
                     </div>
 
-                    <div className="sm:col-span-2 space-y-1">
+                    <div className="col-span-1 sm:col-span-2 space-y-1">
                       <label className="text-[11px] font-semibold text-slate-600 block">
                         Natureza
                       </label>
@@ -247,7 +247,7 @@ export const ProjectScopeBuilder: React.FC<ProjectScopeBuilderProps> = ({
                             itemType: e.target.value as CatalogItemType,
                           })
                         }
-                        className="h-8 text-xs bg-white"
+                        className="md:h-8 md:text-xs bg-white"
                       >
                         <option value="labor">Mão de Obra</option>
                         <option value="material">Material</option>
@@ -255,7 +255,7 @@ export const ProjectScopeBuilder: React.FC<ProjectScopeBuilderProps> = ({
                       </Select>
                     </div>
 
-                    <div className="sm:col-span-2 space-y-1">
+                    <div className="col-span-1 sm:col-span-2 space-y-1">
                       <label className="text-[11px] font-semibold text-slate-600 flex items-center gap-1">
                         <MapPin className="h-3 w-3 text-slate-400" />
                         Ambiente
@@ -268,11 +268,11 @@ export const ProjectScopeBuilder: React.FC<ProjectScopeBuilderProps> = ({
                           })
                         }
                         placeholder="Ex: Sala / Apto 101"
-                        className="h-8 text-xs bg-white"
+                        className="md:h-8 md:text-xs bg-white"
                       />
                     </div>
 
-                    <div className="sm:col-span-1 space-y-1">
+                    <div className="col-span-1 sm:col-span-1 space-y-1">
                       <label className="text-[11px] font-semibold text-slate-600 block">
                         Unid.
                       </label>
@@ -290,7 +290,7 @@ export const ProjectScopeBuilder: React.FC<ProjectScopeBuilderProps> = ({
                             })
                           }
                         }}
-                        className="h-8 text-xs bg-white"
+                        className="md:h-8 md:text-xs bg-white"
                       >
                         {units.map((u) => (
                           <option key={u.id} value={u.id}>
@@ -300,12 +300,13 @@ export const ProjectScopeBuilder: React.FC<ProjectScopeBuilderProps> = ({
                       </Select>
                     </div>
 
-                    <div className="sm:col-span-1 space-y-1">
+                    <div className="col-span-1 sm:col-span-1 space-y-1">
                       <label className="text-[11px] font-semibold text-slate-600 block">
                         Qtd.
                       </label>
                       <Input
                         type="number"
+                        inputMode="decimal"
                         step="0.01"
                         min="0.01"
                         value={item.maxQuantity}
@@ -314,16 +315,17 @@ export const ProjectScopeBuilder: React.FC<ProjectScopeBuilderProps> = ({
                             maxQuantity: Number(e.target.value) || 0,
                           })
                         }
-                        className="h-8 text-xs bg-white font-mono"
+                        className="md:h-8 md:text-xs bg-white font-mono"
                       />
                     </div>
 
-                    <div className="sm:col-span-2 space-y-1">
+                    <div className="col-span-2 sm:col-span-2 space-y-1">
                       <label className="text-[11px] font-semibold text-slate-600 block">
                         Valor Unit. (R$)
                       </label>
                       <Input
                         type="number"
+                        inputMode="decimal"
                         step="0.01"
                         min="0"
                         value={item.unitSalePrice}
@@ -332,7 +334,7 @@ export const ProjectScopeBuilder: React.FC<ProjectScopeBuilderProps> = ({
                             unitSalePrice: Number(e.target.value) || 0,
                           })
                         }
-                        className="h-8 text-xs bg-white font-mono"
+                        className="md:h-8 md:text-xs bg-white font-mono"
                       />
                     </div>
                   </div>
@@ -358,12 +360,15 @@ export const ProjectScopeBuilder: React.FC<ProjectScopeBuilderProps> = ({
               )
             })}
 
-            <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-900 px-4 py-3 text-white">
-              <span className="text-xs font-semibold text-slate-300">
+            <div
+              data-sidebar="true"
+              className="flex items-center justify-between rounded-xl border border-sidebar-border bg-sidebar px-4 py-3 text-sidebar-foreground"
+            >
+              <span className="text-xs font-semibold text-sidebar-foreground/75">
                 Total Estimado do Escopo ({items.length}{" "}
                 {items.length === 1 ? "item" : "itens"})
               </span>
-              <span className="text-base font-black font-mono text-amber-400">
+              <span className="text-base font-black font-mono tabular-nums text-amber-400">
                 {formatCurrency(scopeTotalValue)}
               </span>
             </div>

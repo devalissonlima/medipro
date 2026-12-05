@@ -1,7 +1,6 @@
-import { Users } from "lucide-react"
 import { PageContainer } from "@/components/shared/PageContainer"
 import { PageHeader } from "@/components/shared/PageHeader"
-import { Badge } from "@/components/ui/badge"
+import { StatusBadge } from "@/components/shared/StatusBadge"
 import { Skeleton } from "@/components/ui/skeleton"
 import { InviteMemberModal } from "./components/InviteMemberModal"
 import { LimitReachedDialog } from "./components/LimitReachedDialog"
@@ -42,13 +41,11 @@ export function TeamPage() {
         title="Minha Equipe"
         description="Gerencie acessos, papéis e status de Supervisores e Membros conforme a capacidade de licenças do plano."
         badge={
-          <Badge
-            variant="outline"
-            className="text-blue-800 bg-blue-50 border-blue-300 gap-1.5 font-semibold text-xs"
-          >
-            <Users className="h-3.5 w-3.5 text-blue-600" />
-            Gestão de Acessos &amp; Plano
-          </Badge>
+          <StatusBadge
+            status="in_progress"
+            label="Gestão de Acessos & Plano"
+            size="sm"
+          />
         }
       />
 
@@ -81,12 +78,12 @@ export function TeamPage() {
               isFiltered={searchQuery !== "" || statusFilter !== "all"}
             />
           ) : (
-            <div className="space-y-2">
+            <div className="space-y-2.5">
               <div className="flex items-center justify-between px-1">
-                <span className="text-xs font-semibold text-slate-500">
+                <span className="text-xs font-semibold text-muted-foreground tabular-nums">
                   Usuários Listados ({members.length})
                 </span>
-                <span className="text-xs text-slate-400">
+                <span className="text-xs text-muted-foreground tabular-nums">
                   Total no workspace: {allMembers.length}
                 </span>
               </div>

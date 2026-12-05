@@ -483,9 +483,9 @@ export function MeasurementDetailView({
                 type="button"
                 size="sm"
                 onClick={() => onManage(resolvedMeasurement)}
-                className="text-xs bg-slate-900 hover:bg-slate-800 text-white font-semibold gap-1.5 h-9 shadow-xs"
+                className="text-xs font-semibold gap-1.5 h-9"
               >
-                <ShieldCheck className="h-4 w-4 text-amber-400" />
+                <ShieldCheck className="h-4 w-4" />
                 <span>Gerenciar Medição</span>
               </Button>
             ) : (

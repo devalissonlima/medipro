@@ -12,19 +12,23 @@ import {
   Pencil,
   Plus,
   ReceiptText,
-  Search,
   Send,
   Trash2,
   TrendingUp,
-  X,
   XCircle,
 } from "lucide-react"
+import { EmptyState } from "@/components/shared/EmptyState"
+import {
+  FilterToolbar,
+  type FilterStatusOption,
+} from "@/components/shared/FilterToolbar"
 import { GroupedBudgetsList } from "@/components/shared/GroupedBudgetsList"
+import { KpiCard } from "@/components/shared/KpiCard"
+import { MobileFab } from "@/components/shared/MobileFab"
 import { PageContainer } from "@/components/shared/PageContainer"
 import { PageHeader } from "@/components/shared/PageHeader"
-import { Badge } from "@/components/ui/badge"
+import { StatusBadge } from "@/components/shared/StatusBadge"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent } from "@/components/ui/card"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -32,7 +36,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
   Table,
@@ -154,11 +157,7 @@ export function BudgetsPage() {
     })
   }, [budgets, statusFilter, searchTerm])
 
-  const statusTabs: Array<{
-    label: string
-    value: BudgetStatus | "all"
-    count: number
-  }> = [
+  const statusTabs: FilterStatusOption<BudgetStatus | "all">[] = [
     { label: "Todos", value: "all", count: budgets.length },
     {
       label: "Rascunho",
@@ -284,6 +283,8 @@ export function BudgetsPage() {
     }
   }
 
+  const hasActiveFilters = searchTerm !== "" || statusFilter !== "all"
+
   return (
     <PageContainer className="space-y-6 pb-20">
       <PageHeader
@@ -293,486 +294,743 @@ export function BudgetsPage() {
           <Button
             type="button"
             onClick={() => navigate("/orcamentos/novo")}
-            className="gap-2 bg-slate-900 text-white hover:bg-slate-800 shadow-sm text-xs font-semibold h-10 px-4"
+            className="hidden md:inline-flex gap-2 text-xs h-10 px-4"
           >
-            <Plus className="h-4 w-4 text-amber-400" />
-            Novo Orçamento
+            <Plus className="h-4 w-4" strokeWidth={1.75} />
+            <span>Novo Orçamento</span>
           </Button>
         }
       />
 
+      <div className="grid grid-cols-2 md:grid-cols-3 gap-2.5 md:gap-4">
+        <KpiCard
+          loading={isLoading}
+          label="Em Aberto / Enviados"
+          value={
+            <span className="font-mono">
+              {formatCurrency(metrics.openOrSentTotal)}
+            </span>
+          }
+          subtitle="Rascunhos, enviados e em revisão"
+          icon={Clock}
+          tone="info"
+        />
+
+        <KpiCard
+          loading={isLoading}
+          label="Aprovados no Mês"
+          value={
+            <span className="font-mono text-emerald-700 dark:text-emerald-300">
+              {formatCurrency(metrics.approvedMonthTotal)}
+            </span>
+          }
+          subtitle="Propostas fechadas no período"
+          icon={CheckCircle2}
+          tone="success"
+        />
+
+        <KpiCard
+          loading={isLoading}
+          label="Taxa de Conversão"
+          value={
+            <span className="flex items-baseline gap-2">
+              <span className="font-mono text-primary">
+                {metrics.conversionRate}%
+              </span>
+              <span className="text-xs font-medium text-muted-foreground font-sans">
+                ({metrics.approvedCount} aprovados)
+              </span>
+            </span>
+          }
+          subtitle={`Total emitido: ${metrics.totalCount} propostas`}
+          icon={TrendingUp}
+          tone="primary"
+          className="col-span-2 md:col-span-1"
+        />
+      </div>
+
+      <FilterToolbar
+        searchQuery={searchTerm}
+        onSearchChange={setSearchTerm}
+        searchPlaceholder="Buscar por código, cliente ou título da proposta..."
+        statusOptions={statusTabs}
+        statusValue={statusFilter}
+        onStatusChange={setStatusFilter}
+        hasActiveFilters={hasActiveFilters}
+        onClearFilters={() => {
+          setSearchTerm("")
+          setStatusFilter("all")
+        }}
+      />
+
       {isLoading ? (
-        <div className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            {Array.from({ length: 3 }).map((_, idx) => (
-              <Skeleton key={idx} className="h-24 w-full rounded-xl" />
-            ))}
-          </div>
-          <Skeleton className="h-72 w-full rounded-xl" />
-        </div>
-      ) : (
-        <>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <Card className="border-slate-200/80 shadow-2xs bg-white">
-              <CardContent className="p-4 flex items-center justify-between">
-                <div>
-                  <p className="text-xs text-slate-500 font-medium">
-                    Em Aberto / Enviados
-                  </p>
-                  <h3 className="text-2xl font-bold text-slate-900 mt-0.5 font-mono">
-                    {formatCurrency(metrics.openOrSentTotal)}
-                  </h3>
-                </div>
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-600 border border-blue-200">
-                  <Clock className="h-5 w-5" />
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card className="border-slate-200/80 shadow-2xs bg-white">
-              <CardContent className="p-4 flex items-center justify-between">
-                <div>
-                  <p className="text-xs text-slate-500 font-medium">
-                    Aprovados no Mês
-                  </p>
-                  <h3 className="text-2xl font-bold text-emerald-700 mt-0.5 font-mono">
-                    {formatCurrency(metrics.approvedMonthTotal)}
-                  </h3>
-                </div>
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-200">
-                  <CheckCircle2 className="h-5 w-5" />
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card className="border-slate-200/80 shadow-2xs bg-white">
-              <CardContent className="p-4 flex items-center justify-between">
-                <div>
-                  <p className="text-xs text-slate-500 font-medium">
-                    Taxa de Conversão
-                  </p>
-                  <div className="flex items-baseline gap-2 mt-0.5">
-                    <h3 className="text-2xl font-bold text-amber-700 font-mono">
-                      {metrics.conversionRate}%
-                    </h3>
-                    <span className="text-xs text-slate-400">
-                      ({metrics.approvedCount} aprovados)
-                    </span>
-                  </div>
-                </div>
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-50 text-amber-700 border border-amber-200">
-                  <TrendingUp className="h-5 w-5" />
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-
-          <div className="flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between bg-white p-3.5 rounded-xl border border-slate-200/90 shadow-2xs">
-            <div className="relative flex-1 max-w-md">
-              <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400 pointer-events-none" />
-              <Input
-                placeholder="Buscar por código, cliente ou título da proposta..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="pl-9 pr-8 h-9 text-xs bg-slate-50/50 focus:bg-white"
-              />
-              {searchTerm && (
-                <Button
-                  type="button"
-                  variant="unstyled"
-                  size="auto"
-                  onClick={() => setSearchTerm("")}
-                  className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600"
-                  aria-label="Limpar busca"
-                >
-                  <X className="h-4 w-4" />
-                </Button>
-              )}
-            </div>
-
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
-              {statusTabs.map((tab) => {
-                const isSelected = statusFilter === tab.value
-                return (
-                  <Button
-                    key={tab.value}
-                    type="button"
-                    variant="unstyled"
-                    size="auto"
-                    onClick={() => setStatusFilter(tab.value)}
-                    className={`shrink-0 inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition-all ${
-                      isSelected
-                        ? "bg-slate-900 text-white shadow-xs"
-                        : "bg-slate-100/80 text-slate-600 hover:bg-slate-200/80"
-                    }`}
-                  >
-                    <span>{tab.label}</span>
-                    <span
-                      className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold ${
-                        isSelected
-                          ? "bg-slate-800 text-amber-400"
-                          : "bg-white text-slate-600 border border-slate-200"
-                      }`}
-                    >
-                      {tab.count}
-                    </span>
-                  </Button>
-                )
-              })}
-            </div>
-          </div>
-
-          {filteredBudgets.length === 0 ? (
-            <div className="flex min-h-[280px] flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center shadow-xs space-y-3">
-              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-50 text-amber-600 border border-amber-200">
-                <ReceiptText className="h-6 w-6" />
-              </div>
-              <div>
-                <h3 className="text-sm font-bold text-slate-900">
-                  Nenhum orçamento encontrado
-                </h3>
-                <p className="mt-1 max-w-sm text-xs text-slate-500">
-                  {searchTerm || statusFilter !== "all"
-                    ? "Tente ajustar o filtro de status ou a busca textual."
-                    : "Crie seu primeiro orçamento comercial com papel timbrado para enviar ao cliente."}
-                </p>
-              </div>
+        <Skeleton className="h-72 w-full rounded-xl" />
+      ) : filteredBudgets.length === 0 ? (
+        <EmptyState
+          icon={ReceiptText}
+          title="Nenhum orçamento encontrado"
+          description={
+            hasActiveFilters
+              ? "Tente ajustar o filtro de status ou a busca textual."
+              : "Crie seu primeiro orçamento comercial com papel timbrado para enviar ao cliente."
+          }
+          actionLabel="Novo Orçamento"
+          actionIcon={Plus}
+          onAction={() => navigate("/orcamentos/novo")}
+          secondaryAction={
+            hasActiveFilters ? (
               <Button
                 type="button"
-                onClick={() => navigate("/orcamentos/novo")}
-                className="gap-1.5 bg-slate-900 text-white hover:bg-slate-800 text-xs"
+                variant="outline"
+                onClick={() => {
+                  setSearchTerm("")
+                  setStatusFilter("all")
+                }}
               >
-                <Plus className="h-3.5 w-3.5 text-amber-400" />
-                Criar Novo Orçamento
+                Limpar filtros
               </Button>
-            </div>
-          ) : (
-            <GroupedBudgetsList
-              budgets={filteredBudgets}
-              renderGroupContent={(groupItems) => (
-                <div className="rounded-xl border border-slate-200/90 bg-white overflow-x-auto shadow-xs">
-                  <Table>
-                    <TableHeader className="bg-slate-50/80">
-                      <TableRow className="border-b border-slate-200">
-                        <TableHead className="text-xs font-semibold text-slate-700 w-32">
-                          Código
-                        </TableHead>
-                        <TableHead className="text-xs font-semibold text-slate-700">
-                          Título &amp; Cliente
-                        </TableHead>
-                        <TableHead className="text-xs font-semibold text-slate-700 w-24 text-center">
-                          Tipo
-                        </TableHead>
-                        <TableHead className="text-xs font-semibold text-slate-700 w-28">
-                          Atualizado
-                        </TableHead>
-                        <TableHead className="text-xs font-semibold text-slate-700 w-28">
-                          Validade
-                        </TableHead>
-                        <TableHead className="text-xs font-semibold text-slate-700 w-36 text-right">
-                          Valor Total
-                        </TableHead>
-                        <TableHead className="text-xs font-semibold text-slate-700 w-28 text-center">
-                          Status
-                        </TableHead>
-                        <TableHead className="text-xs font-semibold text-slate-700 w-44 text-right">
-                          Ações
-                        </TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {groupItems.map((budget) => {
-                        const statusInfo =
-                          BUDGET_STATUS_CONFIG[budget.status] ||
-                          BUDGET_STATUS_CONFIG.draft
-                        const typeInfo =
-                          BUDGET_TYPE_CONFIG[budget.budgetType] ||
-                          BUDGET_TYPE_CONFIG.base
-                        const canConvert =
-                          canConvertOrApprove &&
-                          budget.status === "approved" &&
-                          !budget.projectId
-                        const canEditRow =
-                          budget.status === "draft" ||
-                          (canConvertOrApprove &&
-                            budget.status === "in_review")
-                        const canDeleteRow =
-                          canConvertOrApprove &&
-                          (budget.status === "draft" ||
-                            budget.status === "cancelled")
-                        const isRowPending = pendingBudgetId === budget.id
+            ) : undefined
+          }
+        />
+      ) : (
+        <GroupedBudgetsList
+          budgets={filteredBudgets}
+          renderGroupContent={(groupItems) => (
+            <>
+              {/* Cards Mobile (< 768px) */}
+              <div className="md:hidden space-y-2.5">
+                {groupItems.map((budget) => {
+                  const statusInfo =
+                    BUDGET_STATUS_CONFIG[budget.status] ||
+                    BUDGET_STATUS_CONFIG.draft
+                  const typeInfo =
+                    BUDGET_TYPE_CONFIG[budget.budgetType] ||
+                    BUDGET_TYPE_CONFIG.base
+                  const canConvert =
+                    canConvertOrApprove &&
+                    budget.status === "approved" &&
+                    !budget.projectId
+                  const canEditRow =
+                    budget.status === "draft" ||
+                    (canConvertOrApprove && budget.status === "in_review")
+                  const canDeleteRow =
+                    canConvertOrApprove &&
+                    (budget.status === "draft" ||
+                      budget.status === "cancelled")
+                  const isRowPending = pendingBudgetId === budget.id
 
-                        return (
-                          <TableRow
-                            key={budget.id}
-                            className="hover:bg-slate-50/70 transition-colors border-b border-slate-100"
-                          >
-                            <TableCell className="py-3.5 font-mono text-xs font-bold text-slate-700">
+                  return (
+                    <div
+                      key={budget.id}
+                      className="rounded-xl border border-border bg-card p-3.5 shadow-card space-y-3"
+                    >
+                      <div className="flex items-start justify-between gap-2.5">
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-mono text-[11px] font-bold text-foreground">
                               {budget.code}
-                            </TableCell>
+                            </span>
+                            <StatusBadge
+                              status={budget.budgetType}
+                              label={typeInfo.label}
+                              showDot={false}
+                              size="sm"
+                            />
+                          </div>
 
-                            <TableCell className="py-3.5">
-                              <div className="space-y-0.5">
+                          <Button
+                            type="button"
+                            variant="unstyled"
+                            size="auto"
+                            onClick={() => navigate(`/orcamentos/${budget.id}`)}
+                            className="font-bold text-foreground text-sm hover:text-primary text-left block leading-snug"
+                          >
+                            {budget.title}
+                          </Button>
+
+                          <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                            <span>{budget.clientName}</span>
+                            {budget.projectId && (
+                              <Button
+                                type="button"
+                                variant="unstyled"
+                                size="auto"
+                                onClick={() =>
+                                  navigate(
+                                    `/projetos/${budget.projectId}/dashboard`
+                                  )
+                                }
+                                className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary hover:underline"
+                              >
+                                <ExternalLink className="h-3 w-3" strokeWidth={1.75} />
+                                {budget.projectTitle || "Obra vinculada"}
+                              </Button>
+                            )}
+                          </div>
+                        </div>
+
+                        <StatusBadge
+                          status={budget.status}
+                          label={statusInfo.label}
+                          size="sm"
+                        />
+                      </div>
+
+                      <div className="flex items-end justify-between gap-2 pt-2.5 border-t border-border/70">
+                        <div>
+                          <span className="text-[11px] font-mono text-muted-foreground block tabular-nums">
+                            Validade: {formatShortDatePtBr(budget.validUntil)}
+                          </span>
+                          <div className="flex items-baseline gap-2">
+                            <span className="font-mono font-bold text-foreground text-base tabular-nums">
+                              {formatCurrency(budget.totalAmount)}
+                            </span>
+                            {budget.estimatedMarginPercentage !== null && (
+                              <span className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 tabular-nums">
+                                {budget.estimatedMarginPercentage.toFixed(1)}%
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        {deletingId === budget.id ? (
+                          <div className="flex items-center gap-1.5">
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              disabled={isRowPending}
+                              className="min-h-11 px-3 text-xs"
+                              onClick={() => setDeletingId(null)}
+                            >
+                              Não
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="destructive"
+                              disabled={isRowPending}
+                              className="min-h-11 px-3 text-xs"
+                              onClick={() => void handleDeleteBudget(budget.id)}
+                            >
+                              Excluir
+                            </Button>
+                          </div>
+                        ) : (
+                          <div className="flex items-center gap-1.5">
+                            {canConvert && (
+                              <Button
+                                type="button"
+                                size="sm"
+                                disabled={isRowPending}
+                                onClick={() =>
+                                  void handleConvertToProject(budget)
+                                }
+                                className="min-h-11 text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-semibold gap-1 px-3"
+                              >
+                                <FolderPlus
+                                  className="h-3.5 w-3.5"
+                                  strokeWidth={1.75}
+                                />
+                                <span>Converter</span>
+                              </Button>
+                            )}
+
+                            <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="icon"
+                                  disabled={isRowPending}
+                                  className="h-11 w-11 text-muted-foreground hover:text-foreground"
+                                  aria-label="Ações do orçamento"
+                                >
+                                  <MoreHorizontal
+                                    className="h-4 w-4"
+                                    strokeWidth={1.75}
+                                  />
+                                </Button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end" className="w-56">
+                                <DropdownMenuItem
+                                  onClick={() =>
+                                    navigate(`/orcamentos/${budget.id}`)
+                                  }
+                                  className="min-h-10"
+                                >
+                                  <Eye
+                                    className="h-4 w-4 text-muted-foreground"
+                                    strokeWidth={1.75}
+                                  />
+                                  <span>Visualizar Proposta / PDF</span>
+                                </DropdownMenuItem>
+
+                                {canEditRow && (
+                                  <DropdownMenuItem
+                                    onClick={() =>
+                                      navigate(`/orcamentos/${budget.id}/editar`)
+                                    }
+                                    className="min-h-10"
+                                  >
+                                    <Pencil
+                                      className="h-4 w-4 text-primary"
+                                      strokeWidth={1.75}
+                                    />
+                                    <span>Editar Orçamento</span>
+                                  </DropdownMenuItem>
+                                )}
+
+                                {canConvertOrApprove &&
+                                  budget.status !== "draft" &&
+                                  budget.status !== "cancelled" && (
+                                    <DropdownMenuItem
+                                      onClick={() =>
+                                        void handleCopyClientLink(budget)
+                                      }
+                                      className="min-h-10"
+                                    >
+                                      <Copy
+                                        className="h-4 w-4 text-sky-600 dark:text-sky-400"
+                                        strokeWidth={1.75}
+                                      />
+                                      <span>Gerar e Copiar Link Público</span>
+                                    </DropdownMenuItem>
+                                  )}
+
+                                {canConvertOrApprove && (
+                                  <>
+                                    <DropdownMenuSeparator />
+                                    {budget.status === "draft" && (
+                                      <DropdownMenuItem
+                                        onClick={() =>
+                                          void handleStatusChange(
+                                            budget,
+                                            "sent"
+                                          )
+                                        }
+                                        className="min-h-10"
+                                      >
+                                        <Send
+                                          className="h-4 w-4 text-sky-600 dark:text-sky-400"
+                                          strokeWidth={1.75}
+                                        />
+                                        <span>Enviar Proposta</span>
+                                      </DropdownMenuItem>
+                                    )}
+                                    {(budget.status === "sent" ||
+                                      budget.status === "in_review") && (
+                                      <>
+                                        <DropdownMenuItem
+                                          onClick={() =>
+                                            void handleStatusChange(
+                                              budget,
+                                              "approved"
+                                            )
+                                          }
+                                          className="min-h-10 text-emerald-700 dark:text-emerald-300 font-medium"
+                                        >
+                                          <Check
+                                            className="h-4 w-4"
+                                            strokeWidth={1.75}
+                                          />
+                                          <span>Aprovar Proposta</span>
+                                        </DropdownMenuItem>
+                                        <DropdownMenuItem
+                                          onClick={() =>
+                                            void handleStatusChange(
+                                              budget,
+                                              "rejected"
+                                            )
+                                          }
+                                          className="min-h-10 text-rose-600 dark:text-rose-400"
+                                        >
+                                          <XCircle
+                                            className="h-4 w-4"
+                                            strokeWidth={1.75}
+                                          />
+                                          <span>Marcar como Recusado</span>
+                                        </DropdownMenuItem>
+                                      </>
+                                    )}
+                                    {canConvert && (
+                                      <DropdownMenuItem
+                                        onClick={() =>
+                                          void handleConvertToProject(budget)
+                                        }
+                                        className="min-h-10 text-emerald-700 dark:text-emerald-300 font-semibold"
+                                      >
+                                        <FolderPlus
+                                          className="h-4 w-4"
+                                          strokeWidth={1.75}
+                                        />
+                                        <span>Converter em Projeto (Obra)</span>
+                                      </DropdownMenuItem>
+                                    )}
+                                    {canDeleteRow && (
+                                      <>
+                                        <DropdownMenuSeparator />
+                                        <DropdownMenuItem
+                                          onClick={() =>
+                                            setDeletingId(budget.id)
+                                          }
+                                          className="min-h-10 text-rose-600 dark:text-rose-400"
+                                        >
+                                          <Trash2
+                                            className="h-4 w-4"
+                                            strokeWidth={1.75}
+                                          />
+                                          <span>Excluir Rascunho</span>
+                                        </DropdownMenuItem>
+                                      </>
+                                    )}
+                                  </>
+                                )}
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+
+              {/* Tabela Desktop/Tablet (md:+) */}
+              <div className="hidden md:block rounded-xl border border-border bg-card overflow-x-auto shadow-card">
+                <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="w-32">Código</TableHead>
+                    <TableHead>Título &amp; Cliente</TableHead>
+                    <TableHead className="w-24 text-center">Tipo</TableHead>
+                    <TableHead className="w-28">Atualizado</TableHead>
+                    <TableHead className="w-28">Validade</TableHead>
+                    <TableHead className="w-36 text-right">Valor Total</TableHead>
+                    <TableHead className="w-32 text-center">Status</TableHead>
+                    <TableHead className="w-44 text-right">Ações</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {groupItems.map((budget) => {
+                    const statusInfo =
+                      BUDGET_STATUS_CONFIG[budget.status] ||
+                      BUDGET_STATUS_CONFIG.draft
+                    const typeInfo =
+                      BUDGET_TYPE_CONFIG[budget.budgetType] ||
+                      BUDGET_TYPE_CONFIG.base
+                    const canConvert =
+                      canConvertOrApprove &&
+                      budget.status === "approved" &&
+                      !budget.projectId
+                    const canEditRow =
+                      budget.status === "draft" ||
+                      (canConvertOrApprove && budget.status === "in_review")
+                    const canDeleteRow =
+                      canConvertOrApprove &&
+                      (budget.status === "draft" ||
+                        budget.status === "cancelled")
+                    const isRowPending = pendingBudgetId === budget.id
+
+                    return (
+                      <TableRow key={budget.id}>
+                        <TableCell className="py-3.5 font-mono text-xs font-bold text-foreground">
+                          {budget.code}
+                        </TableCell>
+
+                        <TableCell className="py-3.5">
+                          <div className="space-y-0.5">
+                            <Button
+                              type="button"
+                              variant="unstyled"
+                              size="auto"
+                              onClick={() =>
+                                navigate(`/orcamentos/${budget.id}`)
+                              }
+                              className="font-bold text-foreground text-sm hover:text-primary hover:underline text-left block"
+                            >
+                              {budget.title}
+                            </Button>
+                            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                              <span>{budget.clientName}</span>
+                              {budget.projectId && (
                                 <Button
                                   type="button"
                                   variant="unstyled"
                                   size="auto"
                                   onClick={() =>
-                                    navigate(`/orcamentos/${budget.id}`)
+                                    navigate(
+                                      `/projetos/${budget.projectId}/dashboard`
+                                    )
                                   }
-                                  className="font-bold text-slate-900 text-sm hover:text-amber-700 hover:underline text-left block"
+                                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary hover:underline"
                                 >
-                                  {budget.title}
+                                  <ExternalLink
+                                    className="h-3 w-3"
+                                    strokeWidth={1.75}
+                                  />
+                                  {budget.projectTitle || "Obra vinculada"}
                                 </Button>
-                                <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-                                  <span>{budget.clientName}</span>
-                                  {budget.projectId && (
-                                    <Button
-                                      type="button"
-                                      variant="unstyled"
-                                      size="auto"
-                                      onClick={() =>
-                                        navigate(
-                                          `/projetos/${budget.projectId}/dashboard`
-                                        )
-                                      }
-                                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 hover:underline"
-                                    >
-                                      <ExternalLink className="h-3 w-3" />
-                                      {budget.projectTitle || "Obra vinculada"}
-                                    </Button>
-                                  )}
-                                </div>
-                              </div>
-                            </TableCell>
-
-                            <TableCell className="py-3.5 text-center">
-                              <Badge
-                                variant="outline"
-                                className={`text-[10px] font-bold ${typeInfo.badgeClass}`}
-                              >
-                                {typeInfo.label}
-                              </Badge>
-                            </TableCell>
-
-                            <TableCell className="py-3.5 text-xs text-slate-600 font-mono whitespace-nowrap">
-                              {formatShortDatePtBr(
-                                budget.updatedAt || budget.createdAt
                               )}
-                            </TableCell>
+                            </div>
+                          </div>
+                        </TableCell>
 
-                            <TableCell className="py-3.5 text-xs text-slate-500 font-mono whitespace-nowrap">
-                              {formatShortDatePtBr(budget.validUntil)}
-                            </TableCell>
+                        <TableCell className="py-3.5 text-center">
+                          <StatusBadge
+                            status={budget.budgetType}
+                            label={typeInfo.label}
+                            showDot={false}
+                            size="sm"
+                          />
+                        </TableCell>
 
-                            <TableCell className="py-3.5 text-right font-mono font-bold text-slate-900 text-sm">
-                              <div>{formatCurrency(budget.totalAmount)}</div>
-                              {budget.estimatedMarginPercentage !== null && (
-                                <span className="text-[10px] font-normal text-emerald-700">
-                                  Margem:{" "}
-                                  {budget.estimatedMarginPercentage.toFixed(1)}%
-                                </span>
-                              )}
-                            </TableCell>
+                        <TableCell className="py-3.5 text-xs text-muted-foreground font-mono tabular-nums whitespace-nowrap">
+                          {formatShortDatePtBr(
+                            budget.updatedAt || budget.createdAt
+                          )}
+                        </TableCell>
 
-                            <TableCell className="py-3.5 text-center">
-                              <Badge
-                                variant="outline"
-                                className={`text-[11px] font-semibold ${statusInfo.badgeClass}`}
+                        <TableCell className="py-3.5 text-xs text-muted-foreground font-mono tabular-nums whitespace-nowrap">
+                          {formatShortDatePtBr(budget.validUntil)}
+                        </TableCell>
+
+                        <TableCell className="py-3.5 text-right font-mono font-bold text-foreground text-sm tabular-nums">
+                          <div>{formatCurrency(budget.totalAmount)}</div>
+                          {budget.estimatedMarginPercentage !== null && (
+                            <span className="text-[10px] font-medium text-emerald-700 dark:text-emerald-300 tabular-nums">
+                              Margem:{" "}
+                              {budget.estimatedMarginPercentage.toFixed(1)}%
+                            </span>
+                          )}
+                        </TableCell>
+
+                        <TableCell className="py-3.5 text-center">
+                          <StatusBadge
+                            status={budget.status}
+                            label={statusInfo.label}
+                            size="sm"
+                          />
+                        </TableCell>
+
+                        <TableCell className="py-3.5 text-right">
+                          {deletingId === budget.id ? (
+                            <div className="flex items-center justify-end gap-1">
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                disabled={isRowPending}
+                                className="h-7 text-xs px-2"
+                                onClick={() => setDeletingId(null)}
                               >
-                                {statusInfo.label}
-                              </Badge>
-                            </TableCell>
+                                Não
+                              </Button>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="destructive"
+                                disabled={isRowPending}
+                                className="h-7 text-xs px-2"
+                                onClick={() =>
+                                  void handleDeleteBudget(budget.id)
+                                }
+                              >
+                                Excluir
+                              </Button>
+                            </div>
+                          ) : (
+                            <div className="flex items-center justify-end gap-1.5">
+                              {canConvert && (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  disabled={isRowPending}
+                                  onClick={() =>
+                                    void handleConvertToProject(budget)
+                                  }
+                                  className="h-7 text-[11px] bg-emerald-600 hover:bg-emerald-700 text-white font-semibold gap-1 px-2.5 shadow-2xs"
+                                >
+                                  <FolderPlus
+                                    className="h-3.5 w-3.5"
+                                    strokeWidth={1.75}
+                                  />
+                                  <span>Converter</span>
+                                </Button>
+                              )}
 
-                            <TableCell className="py-3.5 text-right">
-                              {deletingId === budget.id ? (
-                                <div className="flex items-center justify-end gap-1">
+                              <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
                                   <Button
                                     type="button"
-                                    size="sm"
                                     variant="ghost"
+                                    size="icon"
                                     disabled={isRowPending}
-                                    className="h-7 text-xs px-2"
-                                    onClick={() => setDeletingId(null)}
+                                    className="h-8 w-8 text-muted-foreground hover:text-foreground"
+                                    title="Ações do orçamento"
                                   >
-                                    Não
+                                    <MoreHorizontal
+                                      className="h-4 w-4"
+                                      strokeWidth={1.75}
+                                    />
                                   </Button>
-                                  <Button
-                                    type="button"
-                                    size="sm"
-                                    variant="destructive"
-                                    disabled={isRowPending}
-                                    className="h-7 text-xs px-2 bg-rose-600 hover:bg-rose-700"
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent
+                                  align="end"
+                                  className="w-56"
+                                >
+                                  <DropdownMenuItem
                                     onClick={() =>
-                                      void handleDeleteBudget(budget.id)
+                                      navigate(`/orcamentos/${budget.id}`)
                                     }
                                   >
-                                    Excluir
-                                  </Button>
-                                </div>
-                              ) : (
-                                <div className="flex items-center justify-end gap-1.5">
-                                  {canConvert && (
-                                    <Button
-                                      type="button"
-                                      size="sm"
-                                      disabled={isRowPending}
+                                    <Eye
+                                      className="h-4 w-4 text-muted-foreground"
+                                      strokeWidth={1.75}
+                                    />
+                                    <span>Visualizar Proposta / PDF</span>
+                                  </DropdownMenuItem>
+
+                                  {canEditRow && (
+                                    <DropdownMenuItem
                                       onClick={() =>
-                                        void handleConvertToProject(budget)
+                                        navigate(
+                                          `/orcamentos/${budget.id}/editar`
+                                        )
                                       }
-                                      className="h-7 text-[11px] bg-emerald-600 hover:bg-emerald-700 text-white font-semibold gap-1 px-2.5 shadow-2xs"
                                     >
-                                      <FolderPlus className="h-3.5 w-3.5" />
-                                      <span>Converter</span>
-                                    </Button>
+                                      <Pencil
+                                        className="h-4 w-4 text-primary"
+                                        strokeWidth={1.75}
+                                      />
+                                      <span>Editar Orçamento</span>
+                                    </DropdownMenuItem>
                                   )}
 
-                                  <DropdownMenu>
-                                    <DropdownMenuTrigger asChild>
-                                      <Button
-                                        type="button"
-                                        variant="ghost"
-                                        size="icon"
-                                        disabled={isRowPending}
-                                        className="h-8 w-8 text-slate-500 hover:text-slate-900 hover:bg-slate-100"
-                                        title="Ações do orçamento"
-                                      >
-                                        <MoreHorizontal className="h-4 w-4" />
-                                      </Button>
-                                    </DropdownMenuTrigger>
-                                    <DropdownMenuContent
-                                      align="end"
-                                      className="w-56"
-                                    >
+                                  {canConvertOrApprove &&
+                                    budget.status !== "draft" &&
+                                    budget.status !== "cancelled" && (
                                       <DropdownMenuItem
                                         onClick={() =>
-                                          navigate(`/orcamentos/${budget.id}`)
+                                          void handleCopyClientLink(budget)
                                         }
                                       >
-                                        <Eye className="h-4 w-4 text-slate-500" />
-                                        <span>Visualizar Proposta / PDF</span>
+                                        <Copy
+                                          className="h-4 w-4 text-sky-600 dark:text-sky-400"
+                                          strokeWidth={1.75}
+                                        />
+                                        <span>Gerar e Copiar Link Público</span>
                                       </DropdownMenuItem>
+                                    )}
 
-                                      {canEditRow && (
+                                  {canConvertOrApprove && (
+                                    <>
+                                      <DropdownMenuSeparator />
+                                      {budget.status === "draft" && (
                                         <DropdownMenuItem
                                           onClick={() =>
-                                            navigate(
-                                              `/orcamentos/${budget.id}/editar`
+                                            void handleStatusChange(
+                                              budget,
+                                              "sent"
                                             )
                                           }
                                         >
-                                          <Pencil className="h-4 w-4 text-amber-500" />
-                                          <span>Editar Orçamento</span>
+                                          <Send
+                                            className="h-4 w-4 text-sky-600 dark:text-sky-400"
+                                            strokeWidth={1.75}
+                                          />
+                                          <span>Enviar Proposta</span>
                                         </DropdownMenuItem>
                                       )}
-
-                                      {canConvertOrApprove &&
-                                        budget.status !== "draft" &&
-                                        budget.status !== "cancelled" && (
+                                      {(budget.status === "sent" ||
+                                        budget.status === "in_review") && (
+                                        <>
                                           <DropdownMenuItem
                                             onClick={() =>
-                                              void handleCopyClientLink(budget)
+                                              void handleStatusChange(
+                                                budget,
+                                                "approved"
+                                              )
                                             }
+                                            className="text-emerald-700 dark:text-emerald-300 font-medium"
                                           >
-                                            <Copy className="h-4 w-4 text-blue-500" />
-                                            <span>
-                                              Gerar e Copiar Link Público
-                                            </span>
+                                            <Check
+                                              className="h-4 w-4"
+                                              strokeWidth={1.75}
+                                            />
+                                            <span>Aprovar Proposta</span>
                                           </DropdownMenuItem>
-                                        )}
-
-                                      {canConvertOrApprove && (
-                                        <>
-                                          <DropdownMenuSeparator />
-                                          {budget.status === "draft" && (
-                                            <DropdownMenuItem
-                                              onClick={() =>
-                                                void handleStatusChange(
-                                                  budget,
-                                                  "sent"
-                                                )
-                                              }
-                                            >
-                                              <Send className="h-4 w-4 text-blue-600" />
-                                              <span>Enviar Proposta</span>
-                                            </DropdownMenuItem>
-                                          )}
-                                          {(budget.status === "sent" ||
-                                            budget.status === "in_review") && (
-                                            <>
-                                              <DropdownMenuItem
-                                                onClick={() =>
-                                                  void handleStatusChange(
-                                                    budget,
-                                                    "approved"
-                                                  )
-                                                }
-                                                className="text-emerald-700 font-medium"
-                                              >
-                                                <Check className="h-4 w-4 text-emerald-600" />
-                                                <span>Aprovar Proposta</span>
-                                              </DropdownMenuItem>
-                                              <DropdownMenuItem
-                                                onClick={() =>
-                                                  void handleStatusChange(
-                                                    budget,
-                                                    "rejected"
-                                                  )
-                                                }
-                                                className="text-rose-600"
-                                              >
-                                                <XCircle className="h-4 w-4 text-rose-500" />
-                                                <span>Marcar como Recusado</span>
-                                              </DropdownMenuItem>
-                                            </>
-                                          )}
-                                          {canConvert && (
-                                            <DropdownMenuItem
-                                              onClick={() =>
-                                                void handleConvertToProject(
-                                                  budget
-                                                )
-                                              }
-                                              className="text-emerald-700 font-semibold"
-                                            >
-                                              <FolderPlus className="h-4 w-4 text-emerald-600" />
-                                              <span>
-                                                Converter em Projeto (Obra)
-                                              </span>
-                                            </DropdownMenuItem>
-                                          )}
-                                          {canDeleteRow && (
-                                            <>
-                                              <DropdownMenuSeparator />
-                                              <DropdownMenuItem
-                                                onClick={() =>
-                                                  setDeletingId(budget.id)
-                                                }
-                                                className="text-rose-600 focus:text-rose-700 focus:bg-rose-50"
-                                              >
-                                                <Trash2 className="h-4 w-4 text-rose-500" />
-                                                <span>Excluir Rascunho</span>
-                                              </DropdownMenuItem>
-                                            </>
-                                          )}
+                                          <DropdownMenuItem
+                                            onClick={() =>
+                                              void handleStatusChange(
+                                                budget,
+                                                "rejected"
+                                              )
+                                            }
+                                            className="text-rose-600 dark:text-rose-400"
+                                          >
+                                            <XCircle
+                                              className="h-4 w-4"
+                                              strokeWidth={1.75}
+                                            />
+                                            <span>Marcar como Recusado</span>
+                                          </DropdownMenuItem>
                                         </>
                                       )}
-                                    </DropdownMenuContent>
-                                  </DropdownMenu>
-                                </div>
-                              )}
-                            </TableCell>
-                          </TableRow>
-                        )
-                      })}
-                    </TableBody>
-                  </Table>
-                </div>
-              )}
-            />
+                                      {canConvert && (
+                                        <DropdownMenuItem
+                                          onClick={() =>
+                                            void handleConvertToProject(budget)
+                                          }
+                                          className="text-emerald-700 dark:text-emerald-300 font-semibold"
+                                        >
+                                          <FolderPlus
+                                            className="h-4 w-4"
+                                            strokeWidth={1.75}
+                                          />
+                                          <span>Converter em Projeto (Obra)</span>
+                                        </DropdownMenuItem>
+                                      )}
+                                      {canDeleteRow && (
+                                        <>
+                                          <DropdownMenuSeparator />
+                                          <DropdownMenuItem
+                                            onClick={() =>
+                                              setDeletingId(budget.id)
+                                            }
+                                            className="text-rose-600 dark:text-rose-400"
+                                          >
+                                            <Trash2
+                                              className="h-4 w-4"
+                                              strokeWidth={1.75}
+                                            />
+                                            <span>Excluir Rascunho</span>
+                                          </DropdownMenuItem>
+                                        </>
+                                      )}
+                                    </>
+                                  )}
+                                </DropdownMenuContent>
+                              </DropdownMenu>
+                            </div>
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    )
+                  })}
+                </TableBody>
+              </Table>
+              </div>
+            </>
           )}
-        </>
+        />
       )}
+
+      <MobileFab
+        label="Novo Orçamento"
+        icon={Plus}
+        onClick={() => navigate("/orcamentos/novo")}
+      />
     </PageContainer>
   )
 }

@@ -97,9 +97,9 @@ export function DocumentLivePreview({
   const isBudget = mode === "budget"
 
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+    <div className="rounded-2xl border border-border bg-card shadow-card overflow-hidden">
       {/* Barra de controle do Preview */}
-      <div className="px-4 py-3 bg-slate-900 text-white flex flex-wrap items-center justify-between gap-2">
+      <div className="px-4 py-3 bg-sidebar text-sidebar-foreground border-b border-sidebar-border flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Eye className="h-4 w-4 text-amber-400" />
           <div>
@@ -141,8 +141,11 @@ export function DocumentLivePreview({
       </div>
 
       {/* Folha Simulada */}
-      <div className="bg-slate-100/70 p-3 sm:p-4">
-        <div className="rounded-xl border border-slate-200 bg-white shadow-xs overflow-hidden text-slate-800">
+      <div className="bg-muted/60 p-3 sm:p-4">
+        <div
+          data-paper="true"
+          className="rounded-xl border border-slate-200 bg-white shadow-xs overflow-hidden text-slate-800"
+        >
           <div className="h-1.5 w-full" style={{ backgroundColor: accentColor }} />
 
           <div className="p-4 space-y-4">

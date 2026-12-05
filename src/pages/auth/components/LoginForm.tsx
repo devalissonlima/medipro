@@ -6,7 +6,6 @@ import {
   CheckCircle2,
   Eye,
   EyeOff,
-  HardHat,
   KeyRound,
   Lock,
   Mail,
@@ -14,13 +13,6 @@ import {
   ShieldCheck,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { useAuthLogic } from "../hooks/useAuthLogic"
 
@@ -81,36 +73,45 @@ export function LoginForm() {
   }[step]
 
   return (
-    <Card className="w-full max-w-lg border-slate-200 shadow-xl shadow-slate-200/50 bg-white">
-      <CardHeader className="space-y-2 pb-5 text-center">
-        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-amber-500 text-slate-950 font-bold shadow-md shadow-amber-500/20 mb-1">
-          {step === "mfa" ? (
-            <ShieldCheck className="h-6 w-6" />
-          ) : step === "forgot" || step === "reset" ? (
-            <KeyRound className="h-6 w-6" />
-          ) : (
-            <HardHat className="h-6 w-6" />
-          )}
-        </div>
-        <CardTitle className="text-2xl font-bold tracking-tight text-slate-900">
-          {headerConfig.title}
-        </CardTitle>
-        <CardDescription className="text-slate-500 text-sm">
-          {headerConfig.description}
-        </CardDescription>
-      </CardHeader>
+    <div className="w-full space-y-6">
+      <div className="space-y-2 text-center md:text-left">
+        {step !== "credentials" && (
+          <div className="mx-auto md:mx-0 flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10 text-primary border border-primary/25 mb-2">
+            {step === "mfa" ? (
+              <ShieldCheck className="h-5 w-5" strokeWidth={1.75} />
+            ) : (
+              <KeyRound className="h-5 w-5" strokeWidth={1.75} />
+            )}
+          </div>
+        )}
 
-      <CardContent className="space-y-5">
+        <div className="space-y-1">
+          <h1 className="font-display text-2xl font-bold tracking-tight text-foreground">
+            {headerConfig.title}
+          </h1>
+          <p className="text-muted-foreground text-sm leading-relaxed">
+            {headerConfig.description}
+          </p>
+        </div>
+      </div>
+
+      <div className="space-y-5">
         {infoMessage && (
-          <div className="flex items-start gap-2.5 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800">
-            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 mt-0.5" />
+          <div className="flex items-start gap-2.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-700 dark:text-emerald-300">
+            <CheckCircle2
+              className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400 mt-0.5"
+              strokeWidth={1.75}
+            />
             <span>{infoMessage}</span>
           </div>
         )}
 
         {errorMessage && (
-          <div className="flex items-start gap-2.5 rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
-            <AlertCircle className="h-4 w-4 shrink-0 text-rose-600 mt-0.5" />
+          <div className="flex items-start gap-2.5 rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-700 dark:text-rose-300">
+            <AlertCircle
+              className="h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400 mt-0.5"
+              strokeWidth={1.75}
+            />
             <span>{errorMessage}</span>
           </div>
         )}
@@ -120,30 +121,36 @@ export function LoginForm() {
             <div className="space-y-1.5">
               <label
                 htmlFor="login-email"
-                className="text-xs font-semibold text-slate-700 flex items-center gap-1.5"
+                className="text-xs font-semibold text-foreground flex items-center gap-1.5"
               >
-                <Mail className="h-3.5 w-3.5 text-slate-400" />
+                <Mail
+                  className="h-3.5 w-3.5 text-muted-foreground"
+                  strokeWidth={1.75}
+                />
                 E-mail corporativo
               </label>
               <Input
                 id="login-email"
                 type="email"
+                inputMode="email"
                 placeholder="seu.email@empresa.com.br"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 disabled={isLoading}
-                className="border-slate-300 focus-visible:ring-amber-500"
                 autoComplete="email"
               />
             </div>
 
             <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <label
                   htmlFor="login-password"
-                  className="text-xs font-semibold text-slate-700 flex items-center gap-1.5"
+                  className="text-xs font-semibold text-foreground flex items-center gap-1.5"
                 >
-                  <Lock className="h-3.5 w-3.5 text-slate-400" />
+                  <Lock
+                    className="h-3.5 w-3.5 text-muted-foreground"
+                    strokeWidth={1.75}
+                  />
                   Senha de acesso
                 </label>
                 <Button
@@ -151,7 +158,7 @@ export function LoginForm() {
                   variant="link"
                   size="sm"
                   onClick={() => goToStep("forgot")}
-                  className="h-auto p-0 text-xs font-medium text-amber-700 hover:text-amber-800"
+                  className="min-h-10 md:min-h-0 h-auto p-0 text-xs font-medium text-primary"
                 >
                   Esqueci minha senha
                 </Button>
@@ -164,7 +171,7 @@ export function LoginForm() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   disabled={isLoading}
-                  className="border-slate-300 pr-10 focus-visible:ring-amber-500"
+                  className="pr-11 md:pr-10"
                   autoComplete="current-password"
                 />
                 <Button
@@ -172,14 +179,14 @@ export function LoginForm() {
                   variant="ghost"
                   size="icon"
                   onClick={() => setShowPassword((prev) => !prev)}
-                  className="absolute right-1 top-1/2 -translate-y-1/2 h-8 w-8 text-slate-400 hover:text-slate-600"
+                  className="absolute right-1 top-1/2 -translate-y-1/2 h-10 w-10 md:h-8 md:w-8 text-muted-foreground hover:text-foreground"
                   tabIndex={-1}
                   aria-label="Mostrar ou ocultar senha"
                 >
                   {showPassword ? (
-                    <EyeOff className="h-4 w-4" />
+                    <EyeOff className="h-4 w-4" strokeWidth={1.75} />
                   ) : (
-                    <Eye className="h-4 w-4" />
+                    <Eye className="h-4 w-4" strokeWidth={1.75} />
                   )}
                 </Button>
               </div>
@@ -188,14 +195,14 @@ export function LoginForm() {
             <Button
               type="submit"
               disabled={isLoading}
-              className="w-full bg-slate-900 hover:bg-slate-800 text-white font-medium py-2.5 h-10 shadow-sm gap-2 transition-colors"
+              className="w-full min-h-11 h-11 md:h-10 gap-2"
             >
               {isLoading ? (
                 <span>Autenticando...</span>
               ) : (
                 <>
                   <span>Entrar na plataforma</span>
-                  <ArrowRight className="h-4 w-4" />
+                  <ArrowRight className="h-4 w-4" strokeWidth={1.75} />
                 </>
               )}
             </Button>
@@ -204,11 +211,13 @@ export function LoginForm() {
 
         {step === "mfa" && (
           <form onSubmit={handleMfaSubmit} className="space-y-4">
-            <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
+            <div className="flex items-center justify-between rounded-lg border border-border bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
               <span>Validade do desafio MFA</span>
               <span
-                className={`font-mono font-bold ${
-                  mfaExpiresIn > 30 ? "text-slate-800" : "text-rose-600"
+                className={`font-mono font-bold tabular-nums ${
+                  mfaExpiresIn > 30
+                    ? "text-foreground"
+                    : "text-rose-600 dark:text-rose-400"
                 }`}
               >
                 {formatCountdown(mfaExpiresIn)}
@@ -218,7 +227,7 @@ export function LoginForm() {
             <div className="space-y-1.5">
               <label
                 htmlFor="mfa-code"
-                className="text-xs font-semibold text-slate-700"
+                className="text-xs font-semibold text-foreground"
               >
                 Código de verificação
               </label>
@@ -231,7 +240,7 @@ export function LoginForm() {
                 value={mfaCode}
                 onChange={(e) => setMfaCode(e.target.value)}
                 disabled={isLoading}
-                className="border-slate-300 text-center font-mono text-lg tracking-widest focus-visible:ring-amber-500"
+                className="text-center font-mono text-lg tracking-widest tabular-nums"
                 autoComplete="one-time-code"
               />
             </div>
@@ -239,14 +248,14 @@ export function LoginForm() {
             <Button
               type="submit"
               disabled={isLoading || mfaExpiresIn <= 0}
-              className="w-full bg-slate-900 hover:bg-slate-800 text-white font-medium h-10 gap-2"
+              className="w-full min-h-11 h-11 md:h-10 gap-2"
             >
               {isLoading ? (
                 <span>Validando código...</span>
               ) : (
                 <>
                   <span>Verificar e acessar</span>
-                  <ArrowRight className="h-4 w-4" />
+                  <ArrowRight className="h-4 w-4" strokeWidth={1.75} />
                 </>
               )}
             </Button>
@@ -258,9 +267,9 @@ export function LoginForm() {
                 size="sm"
                 onClick={() => goToStep("credentials")}
                 disabled={isLoading}
-                className="text-xs text-slate-600 gap-1.5"
+                className="min-h-10 md:min-h-0 text-xs text-muted-foreground gap-1.5"
               >
-                <ArrowLeft className="h-3.5 w-3.5" />
+                <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.75} />
                 Voltar ao login
               </Button>
 
@@ -270,9 +279,10 @@ export function LoginForm() {
                 size="sm"
                 onClick={handleResendMfa}
                 disabled={resendCooldown > 0 || isResendingMfa || isLoading}
-                className="text-xs gap-1.5"
+                className="min-h-10 md:min-h-0 text-xs gap-1.5"
               >
                 <RefreshCw
+                  strokeWidth={1.75}
                   className={`h-3.5 w-3.5 ${isResendingMfa ? "animate-spin" : ""}`}
                 />
                 {resendCooldown > 0
@@ -290,19 +300,22 @@ export function LoginForm() {
             <div className="space-y-1.5">
               <label
                 htmlFor="forgot-email"
-                className="text-xs font-semibold text-slate-700 flex items-center gap-1.5"
+                className="text-xs font-semibold text-foreground flex items-center gap-1.5"
               >
-                <Mail className="h-3.5 w-3.5 text-slate-400" />
+                <Mail
+                  className="h-3.5 w-3.5 text-muted-foreground"
+                  strokeWidth={1.75}
+                />
                 E-mail da conta
               </label>
               <Input
                 id="forgot-email"
                 type="email"
+                inputMode="email"
                 placeholder="seu.email@empresa.com.br"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 disabled={isLoading}
-                className="border-slate-300 focus-visible:ring-amber-500"
                 autoComplete="email"
               />
             </div>
@@ -310,14 +323,14 @@ export function LoginForm() {
             <Button
               type="submit"
               disabled={isLoading}
-              className="w-full bg-slate-900 hover:bg-slate-800 text-white font-medium h-10 gap-2"
+              className="w-full min-h-11 h-11 md:h-10 gap-2"
             >
               {isLoading ? (
                 <span>Enviando código...</span>
               ) : (
                 <>
                   <span>Enviar código de recuperação</span>
-                  <ArrowRight className="h-4 w-4" />
+                  <ArrowRight className="h-4 w-4" strokeWidth={1.75} />
                 </>
               )}
             </Button>
@@ -329,9 +342,9 @@ export function LoginForm() {
                 size="sm"
                 onClick={() => goToStep("credentials")}
                 disabled={isLoading}
-                className="text-xs text-slate-600 gap-1.5"
+                className="min-h-10 md:min-h-0 text-xs text-muted-foreground gap-1.5"
               >
-                <ArrowLeft className="h-3.5 w-3.5" />
+                <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.75} />
                 Voltar
               </Button>
               <Button
@@ -340,7 +353,7 @@ export function LoginForm() {
                 size="sm"
                 onClick={() => goToStep("reset")}
                 disabled={isLoading}
-                className="text-xs text-amber-700"
+                className="min-h-10 md:min-h-0 text-xs text-primary"
               >
                 Já tenho o código
               </Button>
@@ -353,24 +366,25 @@ export function LoginForm() {
             <div className="space-y-1.5">
               <label
                 htmlFor="reset-email"
-                className="text-xs font-semibold text-slate-700"
+                className="text-xs font-semibold text-foreground"
               >
                 E-mail corporativo
               </label>
               <Input
                 id="reset-email"
                 type="email"
+                inputMode="email"
+                autoComplete="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 disabled={isLoading}
-                className="border-slate-300 focus-visible:ring-amber-500"
               />
             </div>
 
             <div className="space-y-1.5">
               <label
                 htmlFor="reset-code"
-                className="text-xs font-semibold text-slate-700"
+                className="text-xs font-semibold text-foreground"
               >
                 Código de recuperação
               </label>
@@ -381,14 +395,14 @@ export function LoginForm() {
                 value={resetCode}
                 onChange={(e) => setResetCode(e.target.value)}
                 disabled={isLoading}
-                className="border-slate-300 font-mono focus-visible:ring-amber-500"
+                className="font-mono"
               />
             </div>
 
             <div className="space-y-1.5">
               <label
                 htmlFor="reset-new-password"
-                className="text-xs font-semibold text-slate-700"
+                className="text-xs font-semibold text-foreground"
               >
                 Nova senha (mínimo 8 caracteres)
               </label>
@@ -399,7 +413,6 @@ export function LoginForm() {
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
                 disabled={isLoading}
-                className="border-slate-300 focus-visible:ring-amber-500"
                 autoComplete="new-password"
               />
             </div>
@@ -407,7 +420,7 @@ export function LoginForm() {
             <div className="space-y-1.5">
               <label
                 htmlFor="reset-confirm-password"
-                className="text-xs font-semibold text-slate-700"
+                className="text-xs font-semibold text-foreground"
               >
                 Confirmar nova senha
               </label>
@@ -418,7 +431,6 @@ export function LoginForm() {
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 disabled={isLoading}
-                className="border-slate-300 focus-visible:ring-amber-500"
                 autoComplete="new-password"
               />
             </div>
@@ -426,14 +438,14 @@ export function LoginForm() {
             <Button
               type="submit"
               disabled={isLoading}
-              className="w-full bg-slate-900 hover:bg-slate-800 text-white font-medium h-10 gap-2"
+              className="w-full min-h-11 h-11 md:h-10 gap-2"
             >
               {isLoading ? (
                 <span>Redefinindo senha...</span>
               ) : (
                 <>
                   <span>Salvar nova senha</span>
-                  <ArrowRight className="h-4 w-4" />
+                  <ArrowRight className="h-4 w-4" strokeWidth={1.75} />
                 </>
               )}
             </Button>
@@ -444,14 +456,14 @@ export function LoginForm() {
               size="sm"
               onClick={() => goToStep("credentials")}
               disabled={isLoading}
-              className="text-xs text-slate-600 gap-1.5 w-full"
+              className="min-h-10 md:min-h-0 text-xs text-muted-foreground gap-1.5 w-full"
             >
-              <ArrowLeft className="h-3.5 w-3.5" />
+              <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.75} />
               Voltar para o login
             </Button>
           </form>
         )}
-      </CardContent>
-    </Card>
+      </div>
+    </div>
   )
 }

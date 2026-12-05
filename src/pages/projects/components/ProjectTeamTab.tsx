@@ -78,9 +78,9 @@ export const ProjectTeamTab: React.FC<ProjectTeamTabProps> = ({
             size="sm"
             disabled={isAtLimit || isMutating}
             onClick={() => setIsAddModalOpen(true)}
-            className="h-8 gap-1.5 bg-slate-900 text-xs font-semibold text-white hover:bg-slate-800"
+            className="h-8 gap-1.5 text-xs font-semibold"
           >
-            <UserPlus className="h-3.5 w-3.5 text-amber-400" />
+            <UserPlus className="h-3.5 w-3.5" />
             <span>
               {isAtLimit ? "Limite de Vagas Atingido" : "Adicionar Membro"}
             </span>
@@ -106,9 +106,9 @@ export const ProjectTeamTab: React.FC<ProjectTeamTabProps> = ({
                 type="button"
                 size="sm"
                 onClick={() => setIsAddModalOpen(true)}
-                className="text-xs mt-2 bg-slate-900 text-white hover:bg-slate-800 gap-1.5"
+                className="text-xs mt-2 gap-1.5"
               >
-                <UserPlus className="h-3.5 w-3.5 text-amber-400" />
+                <UserPlus className="h-3.5 w-3.5" />
                 Alocar Primeiro Membro
               </Button>
             )}

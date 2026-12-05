@@ -1,11 +1,11 @@
-import React from 'react';
-import { Calendar } from 'lucide-react';
+import React from "react"
+import { Calendar } from "lucide-react"
 
 interface WelcomeHeaderProps {
-  greeting: string;
-  formattedDate: string;
-  contextualSubtitle: string;
-  pendingCount?: number;
+  greeting: string
+  formattedDate: string
+  contextualSubtitle: string
+  pendingCount?: number
 }
 
 export const WelcomeHeader: React.FC<WelcomeHeaderProps> = ({
@@ -14,18 +14,31 @@ export const WelcomeHeader: React.FC<WelcomeHeaderProps> = ({
   contextualSubtitle,
 }) => {
   return (
-    <div className="flex flex-col gap-4 rounded-xl border border-border/80 bg-gradient-to-r from-card via-card to-primary/5 p-5 shadow-2xs sm:flex-row sm:items-center sm:justify-between">
-      <div className="space-y-1">
-        <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+    <div className="relative overflow-hidden flex flex-col gap-4 rounded-2xl border border-border bg-card p-5 sm:px-6 sm:py-5 shadow-card sm:flex-row sm:items-center sm:justify-between">
+      <span
+        aria-hidden="true"
+        className="absolute inset-y-0 left-0 w-1 bg-primary"
+      />
+      <span
+        aria-hidden="true"
+        className="pointer-events-none -right-16 -top-16 absolute h-44 w-44 rounded-full bg-primary/10 blur-3xl"
+      />
+
+      <div className="relative space-y-1 pl-2">
+        <h1 className="font-display text-2xl font-bold tracking-tight text-foreground sm:text-[28px]">
           {greeting}
         </h1>
-        <p className="text-sm text-muted-foreground">{contextualSubtitle}</p>
+        <p className="text-sm text-muted-foreground leading-relaxed">
+          {contextualSubtitle}
+        </p>
       </div>
 
-      <div className="flex items-center gap-2 self-start rounded-lg border border-border/70 bg-card/90 px-3.5 py-1.5 text-xs font-medium text-muted-foreground shadow-2xs sm:self-auto">
-        <Calendar className="h-3.5 w-3.5 text-amber-500 shrink-0" />
-        <span className="capitalize text-slate-700 font-medium">{formattedDate}</span>
+      <div className="relative flex items-center gap-2 self-start rounded-xl border border-border bg-muted/60 px-3.5 py-2 text-xs font-medium text-muted-foreground shadow-2xs sm:self-auto shrink-0">
+        <Calendar className="h-3.5 w-3.5 text-primary shrink-0" strokeWidth={1.75} />
+        <span className="capitalize text-foreground font-semibold tabular-nums">
+          {formattedDate}
+        </span>
       </div>
     </div>
-  );
-};
+  )
+}

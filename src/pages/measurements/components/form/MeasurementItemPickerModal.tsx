@@ -434,7 +434,7 @@ export const MeasurementItemPickerModal: React.FC<
               )}
             </div>
 
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+            <div className="flex items-center gap-1.5 overflow-x-auto flex-nowrap scrollbar-none pb-0.5">
               {NATURE_FILTERS.map((filter) => {
                 const isSelected = natureFilter === filter.value
                 const Icon = filter.icon
@@ -445,10 +445,10 @@ export const MeasurementItemPickerModal: React.FC<
                     variant="unstyled"
                     size="auto"
                     onClick={() => setNatureFilter(filter.value)}
-                    className={`shrink-0 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                    className={`shrink-0 min-h-11 md:min-h-0 inline-flex items-center gap-1 rounded-full px-3.5 py-2 md:px-2.5 md:py-1 text-xs md:text-[11px] font-semibold transition-colors ${
                       isSelected
-                        ? "bg-slate-900 text-white"
-                        : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                        ? "bg-primary text-primary-foreground shadow-sm"
+                        : "bg-muted text-muted-foreground hover:bg-muted/80 hover:text-foreground"
                     }`}
                   >
                     {Icon && <Icon className="h-3 w-3" />}
@@ -604,7 +604,7 @@ export const MeasurementItemPickerModal: React.FC<
                                     companyCatalogItem: origin.companyItem,
                                   })
                                 }
-                                className="h-8 text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-white"
+                                className="min-h-11 md:min-h-0 md:h-8 w-full sm:w-auto text-xs font-semibold"
                               >
                                 <Plus className="h-3.5 w-3.5 mr-1" />
                                 Selecionar
@@ -619,8 +619,8 @@ export const MeasurementItemPickerModal: React.FC<
                                 }
                                 className={
                                   isExpanded
-                                    ? "h-8 text-xs"
-                                    : "h-8 text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white"
+                                    ? "min-h-11 md:min-h-0 md:h-8 w-full sm:w-auto text-xs"
+                                    : "min-h-11 md:min-h-0 md:h-8 w-full sm:w-auto text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white"
                                 }
                               >
                                 {isExpanded
@@ -658,6 +658,7 @@ export const MeasurementItemPickerModal: React.FC<
                                   </span>
                                   <Input
                                     type="number"
+                                    inputMode="decimal"
                                     step="0.01"
                                     min="0"
                                     autoFocus
@@ -667,7 +668,7 @@ export const MeasurementItemPickerModal: React.FC<
                                       setInlineUnitPrice(e.target.value)
                                       if (priceError) setPriceError(null)
                                     }}
-                                    className="h-9 pl-9 bg-white text-xs font-mono font-semibold"
+                                    className="md:h-9 pl-9 bg-white md:text-xs font-mono font-semibold"
                                   />
                                 </div>
                               </div>
@@ -701,7 +702,7 @@ export const MeasurementItemPickerModal: React.FC<
                                     size="sm"
                                     disabled={isSubmittingImport}
                                     onClick={resetInlineConfig}
-                                    className="h-8 text-xs"
+                                    className="min-h-11 md:min-h-0 md:h-8 text-xs flex-1 sm:flex-none"
                                   >
                                     Cancelar
                                   </Button>
@@ -712,7 +713,7 @@ export const MeasurementItemPickerModal: React.FC<
                                     onClick={() =>
                                       handleConfirmInlineScope(scope, origin)
                                     }
-                                    className="h-8 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white"
+                                    className="min-h-11 md:min-h-0 md:h-8 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white flex-1 sm:flex-none"
                                   >
                                     {isSubmittingImport
                                       ? "Salvando..."
@@ -845,13 +846,13 @@ export const MeasurementItemPickerModal: React.FC<
         </div>
 
         {/* Rodapé Fixo com Ação Manual / Fora de Escopo */}
-        <div className="px-5 py-3 sm:px-6 border-t border-slate-200 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shrink-0">
-          <p className="text-[11px] text-slate-500">
+        <div className="px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] md:px-6 md:pb-3 border-t border-slate-200 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-2 shrink-0">
+          <p className="text-[11px] text-slate-500 hidden sm:block">
             {hasScope
               ? "Precisa lançar algo fora do catálogo e fora do contrato?"
               : "Não encontrou o item que executou no catálogo?"}
           </p>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto">
             <Button
               type="button"
               variant="outline"
@@ -859,8 +860,8 @@ export const MeasurementItemPickerModal: React.FC<
               onClick={() => onAddManualExtra(hasScope)}
               className={
                 hasScope
-                  ? "h-8 text-xs font-semibold border-amber-300 text-amber-800 bg-amber-50/70 hover:bg-amber-100"
-                  : "h-8 text-xs font-semibold"
+                  ? "min-h-11 md:min-h-0 md:h-8 w-full sm:w-auto text-xs font-semibold border-amber-300 text-amber-800 bg-amber-50/70 hover:bg-amber-100"
+                  : "min-h-11 md:min-h-0 md:h-8 w-full sm:w-auto text-xs font-semibold"
               }
             >
               <Plus className="h-3.5 w-3.5 mr-1.5" />
@@ -873,7 +874,7 @@ export const MeasurementItemPickerModal: React.FC<
               variant="ghost"
               size="sm"
               onClick={() => onOpenChange(false)}
-              className="h-8 text-xs"
+              className="min-h-11 md:min-h-0 md:h-8 w-full sm:w-auto text-xs"
             >
               Fechar
             </Button>
